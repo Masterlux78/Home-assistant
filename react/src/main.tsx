@@ -14,6 +14,7 @@ import { LysCard, LYS_DEFAULT, type LysConfig } from "./LysCard";
 import { StatusCard, STATUS_DEFAULT, type StatusConfig } from "./StatusCard";
 import { StyringCard, STYRING_DEFAULT, type StyringConfig } from "./StyringCard";
 import { AktivitetCard, AKTIVITET_DEFAULT, type AktivitetConfig } from "./AktivitetCard";
+import { Island } from "./Island";
 
 // Tailwind v4 bruger @property-regler, som ikke virker inde i shadow DOM – de lægges én gang i dokumentet.
 const props = css.match(/@property[^{]+\{[^}]*\}/g) || [];
@@ -76,3 +77,20 @@ define("hjem-styring-card", StyringCard, STYRING_DEFAULT, (c: StyringConfig) => 
 
 // Deler React og Motion med andre private moduler (fx "Søg i huset"), så de ikke skal have deres egen kopi med.
 (window as any).hjemShared = (window as any).hjemShared || { react: ReactAll, "react-dom": ReactDOMAll, "react-dom/client": ReactDOMClientAll, "react/jsx-runtime": JSXRuntime, "motion/react": MotionReact };
+
+// Den dynamiske ø (beUI) vises kun på Hjem-dashboardene og ligger i sin egen shadow DOM med samme stilark.
+(() => {
+  if (document.getElementById("hjem-island")) return;
+  const host = document.createElement("div"); host.id = "hjem-island";
+  host.style.cssText = "position:fixed;inset:0 0 auto 0;z-index:5;pointer-events:none;";
+  const sr = host.attachShadow({ mode: "open" }); sr.adoptedStyleSheets = [sheet];
+  const mount = document.createElement("div"); sr.appendChild(mount);
+  let root: Root | null = null;
+  const sync = () => {
+    const on = /^\/(hjem-nyt|hjem-glas)(\/|$)/.test(location.pathname) && !(window as any).hjemIslandOff;
+    if (on && !root) { if (!host.isConnected) document.body.appendChild(host); root = createRoot(mount); root.render(<Island />); }
+    else if (!on && root) { root.unmount(); root = null; }
+  };
+  window.addEventListener("location-changed", () => setTimeout(sync, 0)); window.addEventListener("popstate", sync);
+  setTimeout(sync, 0);
+})();

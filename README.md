@@ -89,6 +89,14 @@ energy: sensor.watts_live_5005428_positive_active_energy
 log_domains: [light, cover, person, vacuum]
 ```
 
+## Dynamisk ø (React + beUI)
+
+Øverst på Hjem-dashboardene (`/hjem-nyt` og `/hjem-glas`) sidder en lille sort ø som på en iPhone. I ro viser den
+klokken, inde-temperaturen og antal tændte lys. Spiller der musik, viser den lydbølger og titel, og et tryk folder
+den ud med cover og knapper. Kører støvsugeren, ses det også. Åbnes en dør eller et vindue, eller kommer nogen hjem,
+folder den sig kort ud med en besked. Den kommer automatisk med `hjem-react.js` og kan slås fra med
+`window.hjemIslandOff = true`.
+
 ### Byg
 
 ```
@@ -100,3 +108,4 @@ Liquid Glass UI i `react/src/liquid-glass` er MIT-licenseret, © 2026 Bilal Abdu
 BoardUI i `react/src/boardui` er MIT-licenseret, © 2026 Mertcan Dundar Esmergul (se `react/BOARDUI-LICENSE`).
 Bencho-blokkene i `react/src/bencho` er MIT-licenseret, © 2026 Lorenzo Cabra (se `react/BENCHO-LICENSE`, inkl. noter om cuelume-lydene).
 Arc UI-komponenterne i `react/src/arc` er MIT-licenseret, © 2026 Elia Kuratli (se `react/ARC-LICENSE`).
+DynamicIsland i `react/src/beui` er fra beUI, MIT-licenseret, © 2026 Saurabh Chauhan (se `react/BEUI-LICENSE`).

@@ -1,1 +1,1 @@
-/* hjem-react: React-kort til Home Assistant. EvilCharts (MIT, (c) 2026 Gurbinder), Liquid Glass UI (MIT, (c) 2026 Bilal Abdullah Gürşen), BoardUI (MIT, (c) 2026 Mertcan Dundar Esmergul), Bencho (MIT, (c) 2026 Lorenzo Cabra), Arc UI (MIT, (c) 2026 Elia Kuratli) */
+/* hjem-react: React-kort til Home Assistant. EvilCharts (MIT, (c) 2026 Gurbinder), Liquid Glass UI (MIT, (c) 2026 Bilal Abdullah Gürşen), BoardUI (MIT, (c) 2026 Mertcan Dundar Esmergul), Bencho (MIT, (c) 2026 Lorenzo Cabra), Arc UI (MIT, (c) 2026 Elia Kuratli), beUI (MIT, (c) 2026 Saurabh Chauhan) */
