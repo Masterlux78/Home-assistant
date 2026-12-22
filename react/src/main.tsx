@@ -7,6 +7,7 @@ import css from "../dist/tw.css";
 import { StromCard, type Hass, type StromConfig } from "./StromCard";
 import { LysCard, LYS_DEFAULT, type LysConfig } from "./LysCard";
 import { StatusCard, STATUS_DEFAULT, type StatusConfig } from "./StatusCard";
+import { StyringCard, STYRING_DEFAULT, type StyringConfig } from "./StyringCard";
 
 // Tailwind v4 bruger @property-regler, som ikke virker inde i shadow DOM – de lægges én gang i dokumentet.
 const props = css.match(/@property[^{]+\{[^}]*\}/g) || [];
@@ -60,5 +61,6 @@ const statusWatch = (c: StatusConfig, h: any) => {
   return [...c.stats.map((s) => s.entity), ...autoIds];
 };
 define("hjem-status-card", StatusCard, STATUS_DEFAULT, statusWatch);
+define("hjem-styring-card", StyringCard, STYRING_DEFAULT, (c: StyringConfig) => [c.climate || "", ...c.covers, ...c.actions.map((a) => a.when?.entity || "")]);
 (window as any).customCards = (window as any).customCards || [];
-(window as any).customCards.push({ type: "hjem-strom-card", name: "Hjem Strøm (React + EvilCharts)" }, { type: "hjem-lys-card", name: "Hjem Lys (React + Liquid Glass)" }, { type: "hjem-status-card", name: "Hjem Status (React + BoardUI)" });
+(window as any).customCards.push({ type: "hjem-strom-card", name: "Hjem Strøm (React + EvilCharts)" }, { type: "hjem-lys-card", name: "Hjem Lys (React + Liquid Glass)" }, { type: "hjem-status-card", name: "Hjem Status (React + BoardUI)" }, { type: "hjem-styring-card", name: "Hjem Styring (React + Bencho)" });

@@ -3,6 +3,11 @@
 @import "./boardui/theme.css";
 @import "./boardui/typography.css";
 @import "./boardui/globals.css";
+@import "./bencho/tokens.css";
+@import "./bencho/SlideConfirm.css";
+@import "./bencho/Counter.css";
+@import "./bencho/Toggle.css";
+@import "./bencho/WakeSlider.css";
 @custom-variant dark (&:where(.dark, .dark *, [data-theme=dark], [data-theme=dark] *));
 
 :host, .dark {
@@ -28,3 +33,9 @@
 /* BoardUI: skrifttype og baggrund til statuskortet */
 :host { --font-inter: -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif; --font-mono-source: ui-monospace, Menlo; }
 .bu-root { font-family: var(--font-sans); background: var(--color-background-full, #0b0b0c); -webkit-font-smoothing: antialiased; color-scheme: dark; }
+
+/* Bencho i styringskortet: blokkene er tegnet til en udstillingsvæg, her skal de sidde tæt */
+.bch .liq-well { width: auto; height: auto; }
+.bch .liq-small { zoom: .72; }
+.bch .wks { padding: 0; gap: 12px; }
+.bch .wks-value { min-width: 4.6ch; text-align: right; }

@@ -61,6 +61,21 @@ stats:
   - { entity: sensor.watts_live_5005428_positive_active_power, label: Strøm nu, unit: " W", lowerIsBetter: true }
 ```
 
+## hjem-styring-card (React + Bencho)
+
+Varmepumpe med rullende tæller (træk i tallet eller hold på + / −) og flydende tænd/sluk-kontakt,
+"træk for at bekræfte" til de store handlinger, bølge-skydere til rullegardinerne og små lyde ved tryk (kan slås fra).
+
+```yaml
+type: custom:hjem-styring-card
+# valgfrit
+climate: climate.varmepumpe
+covers: [cover.vindue_1, cover.vindue_2]
+actions:
+  - { label: Sluk alt lys, done: Lyset er slukket, service: light.turn_off, target: { entity_id: all } }
+  - { label: Åbn carporten, service: cover.open_cover, target: { entity_id: cover.carport }, when: { entity: cover.carport, state: closed } }
+```
+
 ### Byg
 
 ```
@@ -70,3 +85,4 @@ cd react && npm ci && npm run build   # skriver dist/hjem-react.js
 EvilCharts-komponenterne i `react/src/registry` er MIT-licenseret, © 2026 Gurbinder (se `react/EVILCHARTS-LICENSE`).
 Liquid Glass UI i `react/src/liquid-glass` er MIT-licenseret, © 2026 Bilal Abdullah Gürşen (se `react/LIQUIDGLASS-LICENSE`).
 BoardUI i `react/src/boardui` er MIT-licenseret, © 2026 Mertcan Dundar Esmergul (se `react/BOARDUI-LICENSE`).
+Bencho-blokkene i `react/src/bencho` er MIT-licenseret, © 2026 Lorenzo Cabra (se `react/BENCHO-LICENSE`, inkl. noter om cuelume-lydene).
