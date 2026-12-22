@@ -62,7 +62,7 @@ export function AktivitetCard({ hass, config }: { hass: Hass; config: AktivitetC
       const out = (r[cfg.energy] || []).map((d: any) => ({ date: ymd(d.start + 12 * 3600e3, tz), count: Math.max(0, Math.round((d.change || 0) / (wh ? 1000 : 1))) }));
       if (on) setDays(out);
     };
-    load().catch(() => {}); const t = setInterval(() => load().catch(() => {}), 3600e3);
+    load().catch(() => setTimeout(() => load().catch(() => {}), 4e3)); const t = setInterval(() => load().catch(() => {}), 3600e3);
     return () => { on = false; clearInterval(t); };
   }, [cfg.energy]);
 
@@ -88,8 +88,9 @@ export function AktivitetCard({ hass, config }: { hass: Hass; config: AktivitetC
       }
       if (on) setLog(ev.slice(-80));
     };
-    load().catch(() => {}); const t = setInterval(() => load().catch(() => {}), 60e3);
-    return () => { on = false; clearInterval(t); };
+    // første hentning kan komme før forbindelsen er klar, så der prøves igen efter 4 s
+    load().catch(() => {}); const t0 = setTimeout(() => load().catch(() => {}), 4e3); const t = setInterval(() => load().catch(() => {}), 60e3);
+    return () => { on = false; clearTimeout(t0); clearInterval(t); };
   }, [(cfg.log_domains || []).join()]);
 
   const total = days.reduce((a, d) => a + d.count, 0);
