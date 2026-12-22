@@ -97,6 +97,29 @@ den ud med cover og knapper. Kører støvsugeren, ses det også. Åbnes en dør 
 folder den sig kort ud med en besked. Den kommer automatisk med `hjem-react.js` og kan slås fra med
 `window.hjemIslandOff = true`.
 
+## hjem-fly-card (Fly over huset)
+
+Flytracker i Skytile-stil: det nærmeste fly over huset med kort, billede (Planespotters.net, med fotografens navn),
+højde, fart, flyselskab, type, registrering og rute med fremdrift. Når et nyt fly dukker op, blinker kortet grønt.
+Positionen kommer fra en REST-sensor i Home Assistant, fordi adsb.lol ikke kan hentes direkte fra en browser:
+
+```yaml
+rest:
+  - resource_template: "https://api.adsb.lol/v2/closest/{{ state_attr('zone.home','latitude') | round(3) }}/{{ state_attr('zone.home','longitude') | round(3) }}/25"
+    scan_interval: 10
+    sensor:
+      - name: "Fly over huset"
+        unique_id: hjem_fly_over_huset
+        value_template: "{{ value_json.ac[0].hex if (value_json.ac | default([]) | count) > 0 else 'ingen' }}"
+        json_attributes_path: "$.ac[0]"
+        json_attributes: [hex, flight, r, t, desc, alt_baro, alt_geom, gs, track, baro_rate, lat, lon, dst, dir, squawk, category]
+```
+
+```yaml
+type: custom:hjem-fly-card
+entity: sensor.fly_over_huset
+```
+
 ## Glas mode
 
 `hjem-react.js` har en lille glasmotor: når den er slået til, får Hjem-siderne Hjem Glas-gradienten som baggrund
