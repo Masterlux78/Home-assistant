@@ -136,10 +136,40 @@ function discover() {
       if (el.shadowRoot) stack.push(el.shadowRoot);
     }
   }
-  // pop-ups og søgningen ligger direkte i <body>
+  // pop-ups (div med shadow root) og søgningen ligger direkte i <body> – men aldrig Home Assistant selv
   for (const el of document.body.children) {
-    if ((el as HTMLElement).shadowRoot && !watched.has((el as HTMLElement).shadowRoot!)) { watch((el as HTMLElement).shadowRoot!); walk((el as HTMLElement).shadowRoot!); }
+    const sr = (el as HTMLElement).shadowRoot;
+    if (sr && el.tagName === "DIV" && !watched.has(sr)) { watch(sr); walk(sr); }
     if (el.classList.contains("command-overlay")) walk(el);
+  }
+  viewBackgrounds();
+}
+
+/* ---------- sidens baggrund: dashboardet har sin egen farve sat direkte på hui-view-background ---------- */
+const views = new Map<HTMLElement, string>();
+function findViewBgs(): HTMLElement[] {
+  const out: HTMLElement[] = [], stack: (Document | ShadowRoot)[] = [document];
+  while (stack.length) {
+    const r = stack.pop()!;
+    for (const el of r.querySelectorAll("*")) {
+      if (el.tagName === "HUI-VIEW-BACKGROUND") out.push(el as HTMLElement);
+      else if (el.shadowRoot && !el.tagName.startsWith("HJEM-") && !el.tagName.startsWith("HA-ICON")) stack.push(el.shadowRoot);
+    }
+  }
+  return out;
+}
+function viewBackgrounds() {
+  const here = on && PATHS.test(location.pathname);
+  if (here) {
+    const dim = night() ? "linear-gradient(rgba(10,5,30,.32), rgba(10,5,30,.32)), " : "";
+    for (const el of findViewBgs()) {
+      if (!views.has(el)) views.set(el, el.style.getPropertyValue("--view-background"));
+      el.style.setProperty("--view-background", `${dim}${BG}`);
+      el.style.setProperty("background-attachment", "fixed");
+    }
+  } else {
+    for (const [el, v] of views) { v ? el.style.setProperty("--view-background", v) : el.style.removeProperty("--view-background"); el.style.removeProperty("background-attachment"); }
+    views.clear();
   }
 }
 
@@ -176,6 +206,7 @@ function apply() {
     discover();
     if (!timer) timer = window.setInterval(() => { paintRoot(); discover(); }, 2500);
   } else {
+    viewBackgrounds();
     clearInterval(timer); timer = 0; bodyMo.disconnect();
     observers.splice(0).forEach((m) => m.disconnect());
     for (const [el, o] of touched) {
@@ -206,6 +237,6 @@ export function initGlass() {
   (window as any).hjemGlas = { get on() { return on; }, set: setGlass, toggle: () => setGlass(!on) };
   window.addEventListener("hjem-glas-toggle", () => setGlass(!on));
   window.addEventListener("location-changed", () => setTimeout(() => { paintRoot(); discover(); }, 50));
-  window.addEventListener("popstate", () => setTimeout(paintRoot, 50));
+  window.addEventListener("popstate", () => setTimeout(() => { paintRoot(); viewBackgrounds(); }, 50));
   setTimeout(() => { if (on) apply(); }, 1500);
 }
