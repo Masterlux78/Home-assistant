@@ -46,7 +46,7 @@ function onLight(el: Element) {
   let n: any = el.parentNode;
   for (let i = 0; n && i < 6; i++) {
     if (n instanceof ShadowRoot) n = n.host;
-    if (!(n instanceof Element)) return false;
+    if (!(n instanceof Element) || n === document.body || n === document.documentElement || n.tagName === "HUI-VIEW-BACKGROUND") return false;
     if (glassed.has(n)) return false;
     const c = rgba(getComputedStyle(n).backgroundColor);
     if (c && c[3] > 0.5) return lum(c) > 170;
