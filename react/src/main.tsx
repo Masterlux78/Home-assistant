@@ -2,6 +2,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { useSyncExternalStore } from "react";
 import css from "../dist/tw.css";
 import { StromCard, type Hass, type StromConfig } from "./StromCard";
+import { LysCard, LYS_DEFAULT, type LysConfig } from "./LysCard";
 
 // Tailwind v4 bruger @property-regler, som ikke virker inde i shadow DOM – de lægges én gang i dokumentet.
 const props = css.match(/@property[^{]+\{[^}]*\}/g) || [];
@@ -17,29 +18,36 @@ class HassStore {   // lille "store", så React kun tegner om, når hass skifter
   get = () => this.h;
 }
 
-function Bridge({ store, config }: { store: HassStore; config: StromConfig }) {
+function Bridge({ store, config, C }: { store: HassStore; config: any; C: any }) {
   const hass = useSyncExternalStore(store.sub, store.get);
-  return hass ? <StromCard hass={hass} config={config} /> : null;
+  return hass ? <C hass={hass} config={config} /> : null;
 }
 
 const DEF: StromConfig = { energy: "sensor.watts_live_5005428_positive_active_energy", cost: "sensor.watts_live_5005428_positive_active_energy_cost",
   power: "sensor.watts_live_5005428_positive_active_power", price: "sensor.elpriser_inkl_afgifter" };
 
-class HjemStromCard extends HTMLElement {
-  private root?: Root; private store = new HassStore(); private cfg: StromConfig = DEF;
-  setConfig(c: Partial<StromConfig>) { this.cfg = { ...DEF, ...(c || {}) }; this.render(); }
-  set hass(h: Hass) { const p = h.states[this.cfg.power]; const sig = p && p.state; if (!this.store.h || sig !== (this as any)._sig) { (this as any)._sig = sig; this.store.set(h); } }
-  getCardSize() { return 6; }
-  getGridOptions() { return { columns: "full", rows: "auto" }; }
-  connectedCallback() { this.render(); }
-  disconnectedCallback() { const r = this.root; this.root = undefined; setTimeout(() => r?.unmount(), 0); }
-  private render() {
-    if (!this.isConnected) return;
-    if (!this.shadowRoot) { const sr = this.attachShadow({ mode: "open" }); sr.adoptedStyleSheets = [sheet]; }
-    if (!this.root) { const m = document.createElement("div"); this.shadowRoot!.replaceChildren(m); this.root = createRoot(m); }
-    this.root.render(<Bridge store={this.store} config={this.cfg} />);
+function define(tag: string, C: any, def: any, watch: (c: any) => string[]) {
+  class Card extends HTMLElement {
+    private root?: Root; private store = new HassStore(); private cfg: any = def; private sig = "";
+    setConfig(c: any) { this.cfg = { ...def, ...(c || {}) }; this.render(); }
+    set hass(h: any) {   // tegn kun om, når en af kortets egne enheder har ændret sig
+      const sig = watch(this.cfg).map((e) => { const s = h.states[e]; return s ? s.last_updated + s.state : "-"; }).join("|");
+      if (!this.store.h || sig !== this.sig) { this.sig = sig; this.store.set(h); }
+    }
+    getCardSize() { return 6; }
+    getGridOptions() { return { columns: "full", rows: "auto" }; }
+    connectedCallback() { this.render(); }
+    disconnectedCallback() { const r = this.root; this.root = undefined; setTimeout(() => r?.unmount(), 0); }
+    private render() {
+      if (!this.isConnected) return;
+      if (!this.shadowRoot) { const sr = this.attachShadow({ mode: "open" }); sr.adoptedStyleSheets = [sheet]; }
+      if (!this.root) { const m = document.createElement("div"); this.shadowRoot!.replaceChildren(m); this.root = createRoot(m); }
+      this.root.render(<Bridge store={this.store} config={this.cfg} C={C} />);
+    }
   }
+  if (!customElements.get(tag)) customElements.define(tag, Card);
 }
-if (!customElements.get("hjem-strom-card")) customElements.define("hjem-strom-card", HjemStromCard);
+define("hjem-strom-card", StromCard, DEF, (c: StromConfig) => [c.power, c.price || ""]);
+define("hjem-lys-card", LysCard, LYS_DEFAULT, (c: LysConfig) => c.rooms.flatMap((r) => r.lights.map((l: any) => (typeof l === "string" ? l : l.entity))));
 (window as any).customCards = (window as any).customCards || [];
-(window as any).customCards.push({ type: "hjem-strom-card", name: "Hjem Strøm (React + EvilCharts)" });
+(window as any).customCards.push({ type: "hjem-strom-card", name: "Hjem Strøm (React + EvilCharts)" }, { type: "hjem-lys-card", name: "Hjem Lys (React + Liquid Glass)" });
