@@ -72,7 +72,7 @@ export function StyringCard({ hass, config }: { hass: Hass; config: StyringConfi
   const actions = cfg.actions.filter((a) => !a.when || hass.states[a.when.entity]?.state === a.when.state);
 
   return (
-    <div className="bch flex flex-col gap-4 rounded-3xl p-4 text-white sm:p-5" data-theme="dark" style={{ fontFamily: "var(--font-ui)" }}>
+    <div className="bch flex flex-col gap-4 rounded-3xl bg-[#0a0a0a] p-4 text-white sm:p-5" data-theme="dark" style={{ fontFamily: "var(--font-ui)" }}>
       <div className="flex items-end justify-between gap-3">
         <div>
           <h1 className="text-[22px] font-semibold">{cfg.title}</h1>
