@@ -99,7 +99,7 @@ export function Island() {
             <DynamicIslandView id="music" className="gap-4">
               <div className="flex items-center gap-4" onClick={(e) => e.stopPropagation()}>
                 {m.art ? <img src={m.art} alt="" className="size-14 rounded-xl object-cover" /> : <div className="size-14 rounded-xl bg-white/10" />}
-                <div className="flex min-w-0 max-w-[220px] flex-col whitespace-nowrap">
+                <div className="flex w-[170px] flex-col whitespace-nowrap sm:w-[210px]">
                   <span className="truncate text-sm font-semibold">{m.title}</span>
                   <span className="truncate text-xs opacity-60">{m.artist}</span>
                   <span className="mt-0.5 truncate text-[11px] text-[#3ecf8e]">på {m.on}</span>
