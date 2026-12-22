@@ -46,7 +46,7 @@ export function AktivitetCard({ hass, config }: { hass: Hass; config: AktivitetC
   const hr = useRef(hass); hr.current = hass;
   const tz = hass.config?.time_zone || "Europe/Copenhagen";
   const [days, setDays] = useState<ActivityDay[]>([]);
-  const [log, setLog] = useState<TimelineEvent[]>([]);
+  const [log, setLog] = useState<TimelineEvent[] | null>(null);   // null = henter stadig
   const [now, setNow] = useState(Date.now());
   const [pick, setPick] = useState<string | null>(null);
 
@@ -88,8 +88,10 @@ export function AktivitetCard({ hass, config }: { hass: Hass; config: AktivitetC
       }
       if (on) setLog(ev.slice(-80));
     };
-    // første hentning kan komme før forbindelsen er klar, så der prøves igen efter 4 s
-    load().catch(() => {}); const t0 = setTimeout(() => load().catch(() => {}), 4e3); const t = setInterval(() => load().catch(() => {}), 60e3);
+    // logbogen kan være 10-20 s om at svare på en stor database; fejler den, prøves igen om 5 s
+    let busy = false, t0 = 0;
+    const run = () => { if (busy) return; busy = true; load().catch(() => { t0 = window.setTimeout(run, 5e3); }).finally(() => { busy = false; }); };
+    run(); const t = setInterval(run, 60e3);
     return () => { on = false; clearTimeout(t0); clearInterval(t); };
   }, [(cfg.log_domains || []).join()]);
 
@@ -126,7 +128,8 @@ export function AktivitetCard({ hass, config }: { hass: Hass; config: AktivitetC
 
         <section className="flex min-w-0 flex-col gap-3 rounded-[var(--radius-panel)] border border-[var(--border)] bg-[var(--surface)] p-5">
           <h2 className="v2-heading">Dagbog</h2>
-          {log.length ? <Timeline events={log} now={now} label="Hændelser i dag" timeZone={tz} locale="da-DK" maxHeight={420} headingLevel={3} />
+          {log === null ? <p className="v2-body text-[var(--text-secondary)]">Henter dagbog …</p>
+            : log.length ? <Timeline events={log} now={now} label="Hændelser i dag" timeZone={tz} locale="da-DK" maxHeight={420} headingLevel={3} />
             : <p className="v2-body text-[var(--text-secondary)]">Ingen hændelser endnu.</p>}
         </section>
       </div>
