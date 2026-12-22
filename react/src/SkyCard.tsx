@@ -1,5 +1,5 @@
 // "Himlen over huset" i Sky Above-stil: radarkort med alle fly i nærheden og en liste med rute, højde, fart og billede.
-// Fly: REST-sensor i Home Assistant med alle fly fra adsb.lol (attributten "ac"). Rute og flytype: adsbdb.com.
+// Fly: REST-sensor i Home Assistant med alle fly fra adsb.fi opendata (attributten "aircraft", eller "ac" fra adsb.lol). Rute og flytype: adsbdb.com.
 // Billeder: Planespotters.net. Kort: Esri World Dark Gray.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
@@ -157,7 +157,8 @@ export function SkyCard({ hass, config }: { hass: Hass; config: SkyConfig }) {
   const [map, setMap] = useState(true);
 
   const all: Ac[] = useMemo(() => {
-    const ac: any[] = Array.isArray(st?.attributes?.ac) ? st.attributes.ac : [];
+    const raw = st?.attributes?.ac ?? st?.attributes?.aircraft;
+    const ac: any[] = Array.isArray(raw) ? raw : [];
     return ac.filter((a) => typeof a.lat === "number" && typeof a.lon === "number").map((a) => {
       const cs = String(a.flight || a.r || a.hex).trim().toUpperCase();
       const { km, brg } = distBrg(home, [a.lat, a.lon]);
@@ -210,7 +211,7 @@ export function SkyCard({ hass, config }: { hass: Hass; config: SkyConfig }) {
           </div>
         </div>
       )}
-      <div className="mt-2 text-right text-[9px] text-white/35">Data: adsb.lol · ruter: adsbdb · billeder: Planespotters.net · kort: Esri, HERE, Garmin, © OpenStreetMap</div>
+      <div className="mt-2 text-right text-[9px] text-white/35">Data: adsb.fi · ruter: adsbdb · billeder: Planespotters.net · kort: Esri, HERE, Garmin, © OpenStreetMap</div>
     </div>
   );
 }

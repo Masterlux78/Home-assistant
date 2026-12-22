@@ -139,3 +139,31 @@ BoardUI i `react/src/boardui` er MIT-licenseret, © 2026 Mertcan Dundar Esmergul
 Bencho-blokkene i `react/src/bencho` er MIT-licenseret, © 2026 Lorenzo Cabra (se `react/BENCHO-LICENSE`, inkl. noter om cuelume-lydene).
 Arc UI-komponenterne i `react/src/arc` er MIT-licenseret, © 2026 Elia Kuratli (se `react/ARC-LICENSE`).
 DynamicIsland i `react/src/beui` er fra beUI, MIT-licenseret, © 2026 Saurabh Chauhan (se `react/BEUI-LICENSE`).
+
+## Himlen over huset (hjem-sky-card)
+
+Radar i "Sky Above"-stil med alle fly i nærheden. Bruger en REST-sensor mod adsb.fi's åbne API (adsb.lol har kun 500 opslag om dagen pr. IP):
+
+```yaml
+rest:
+  - resource_template: "https://opendata.adsb.fi/api/v2/lat/{{ state_attr('zone.home','latitude') | round(3) }}/lon/{{ state_attr('zone.home','longitude') | round(3) }}/dist/45"
+    scan_interval: 15
+    timeout: 10
+    sensor:
+      - name: "Fly i luften"
+        unique_id: hjem_fly_i_luften
+        icon: mdi:radar
+        unit_of_measurement: fly
+        value_template: "{{ value_json.aircraft | default([]) | count }}"
+        json_attributes: [aircraft]
+
+recorder:
+  exclude:
+    entities:
+      - sensor.fly_i_luften
+```
+
+```yaml
+type: custom:hjem-sky-card
+entity: sensor.fly_i_luften
+```
