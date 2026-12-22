@@ -76,6 +76,19 @@ actions:
   - { label: Åbn carporten, service: cover.open_cover, target: { entity_id: cover.carport }, when: { entity: cover.carport, state: closed } }
 ```
 
+## hjem-aktivitet-card (React + Arc UI)
+
+Fire målere (strøm nu, elpris, temperatur og luftfugtighed) med farve og ord for tilstanden, et varmekort med
+strømforbruget hver dag det seneste år (tryk på en dag) og en dagbog over i dag: lys, døre og vinduer, gardiner,
+personer, støvsuger, varme og låse.
+
+```yaml
+type: custom:hjem-aktivitet-card
+# valgfrit
+energy: sensor.watts_live_5005428_positive_active_energy
+log_domains: [light, cover, person, vacuum]
+```
+
 ### Byg
 
 ```
@@ -86,3 +99,4 @@ EvilCharts-komponenterne i `react/src/registry` er MIT-licenseret, © 2026 Gurbi
 Liquid Glass UI i `react/src/liquid-glass` er MIT-licenseret, © 2026 Bilal Abdullah Gürşen (se `react/LIQUIDGLASS-LICENSE`).
 BoardUI i `react/src/boardui` er MIT-licenseret, © 2026 Mertcan Dundar Esmergul (se `react/BOARDUI-LICENSE`).
 Bencho-blokkene i `react/src/bencho` er MIT-licenseret, © 2026 Lorenzo Cabra (se `react/BENCHO-LICENSE`, inkl. noter om cuelume-lydene).
+Arc UI-komponenterne i `react/src/arc` er MIT-licenseret, © 2026 Elia Kuratli (se `react/ARC-LICENSE`).

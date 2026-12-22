@@ -7,6 +7,8 @@
     "build": "bash build.sh"
   },
   "dependencies": {
+    "@hugeicons/core-free-icons": "^4.5.1",
+    "@hugeicons/react": "^1.1.11",
     "@remixicon/react": "^4.9.0",
     "@ui-sdk/core": "^0.1.0-beta.13",
     "@ui-sdk/react": "^0.1.0-beta.13",
