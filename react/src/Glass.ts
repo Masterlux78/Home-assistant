@@ -21,6 +21,7 @@ const touched = new Map<HTMLElement, Orig>();
 const glassed = new WeakSet<Element>();
 let watched = new WeakSet<Node>();
 const observers: MutationObserver[] = [];
+const overlayRoots = new WeakSet<Node>();   // pop-ups og søgning: mørkere, tættere glas, så de kan læses
 
 /* ---------- farver: alle CSS-farver (også oklch) læses via et 1×1-lærred ---------- */
 const cv = document.createElement("canvas"); cv.width = cv.height = 1;
@@ -77,11 +78,13 @@ function glassEl(el: HTMLElement) {
   if (w * h < 300 || onLight(el)) return;
   const big = w * h > 30000 || parseFloat(cs.borderTopLeftRadius) >= 14;
   const nested = insideGlass(el);
+  const overlay = overlayRoots.has(el.getRootNode()) || !!el.closest(".command-overlay");
   const s = el.style;
   touched.set(el, { bg: s.getPropertyValue("background"), bgp: s.getPropertyPriority("background"), bf: s.getPropertyValue("backdrop-filter"), wbf: s.getPropertyValue("-webkit-backdrop-filter"),
     bc: s.getPropertyValue("border-color"), bcp: s.getPropertyPriority("border-color") });
-  s.setProperty("background", big ? (nested ? "rgba(255,255,255,.07)" : "rgba(255,255,255,.13)") : "rgba(255,255,255,.10)", "important");
-  if (big && !nested) { s.setProperty("backdrop-filter", "blur(22px) saturate(150%)"); s.setProperty("-webkit-backdrop-filter", "blur(22px) saturate(150%)"); }
+  const fill = overlay && big && !nested ? "rgba(28,14,48,.62)" : big ? (nested ? "rgba(255,255,255,.07)" : "rgba(255,255,255,.13)") : "rgba(255,255,255,.10)";
+  s.setProperty("background", fill, "important");
+  if (big && !nested) { const f = overlay ? "blur(34px) saturate(160%)" : "blur(22px) saturate(150%)"; s.setProperty("backdrop-filter", f); s.setProperty("-webkit-backdrop-filter", f); }
   const bd = rgba(cs.borderTopColor);
   if (parseFloat(cs.borderTopWidth) > 0 && bd && lum(bd) < 110) s.setProperty("border-color", "rgba(255,255,255,.2)", "important");
   glassed.add(el);
@@ -139,7 +142,7 @@ function discover() {
   // pop-ups (div med shadow root) og søgningen ligger direkte i <body> – men aldrig Home Assistant selv
   for (const el of document.body.children) {
     const sr = (el as HTMLElement).shadowRoot;
-    if (sr && el.tagName === "DIV" && !watched.has(sr)) { watch(sr); walk(sr); }
+    if (sr && el.tagName === "DIV" && !watched.has(sr)) { if (el.id !== "hjem-island") overlayRoots.add(sr); watch(sr); walk(sr); }
     if (el.classList.contains("command-overlay")) walk(el);
   }
   viewBackgrounds();
@@ -193,7 +196,7 @@ const bodyMo = new MutationObserver((recs) => {
   if (!on) return;
   for (const r of recs) r.addedNodes.forEach((n) => {
     if (!(n instanceof HTMLElement)) return;
-    if (n.shadowRoot) { watch(n.shadowRoot); requestAnimationFrame(() => walk(n.shadowRoot!)); }
+    if (n.shadowRoot) { if (n.id !== "hjem-island") overlayRoots.add(n.shadowRoot); watch(n.shadowRoot); requestAnimationFrame(() => walk(n.shadowRoot!)); }
     else if (n.classList.contains("command-overlay")) requestAnimationFrame(() => walk(n));
   });
 });
