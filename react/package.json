@@ -1,0 +1,22 @@
+{
+  "name": "hjem-react",
+  "version": "0.1.0",
+  "private": true,
+  "description": "React-kort til Home Assistant",
+  "scripts": {
+    "build": "bash build.sh"
+  },
+  "dependencies": {
+    "clsx": "^2.1.1",
+    "motion": "^12.43.0",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "recharts": "^3.8.0",
+    "tailwind-merge": "^3.7.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "esbuild": "^0.28.2",
+    "tailwindcss": "^4.3.5"
+  }
+}
