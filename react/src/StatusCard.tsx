@@ -121,6 +121,14 @@ export function StatusCard({ hass, config }: { hass: Hass; config: StatusConfig 
       const name = cleanName(s.attributes.friendly_name || s.entity_id), key = name + "|" + Math.round(v);
       if (seen.has(key)) continue; seen.add(key); out.push({ id: s.entity_id, name, v: Math.round(v), t: s.last_changed });
     }
+    // samme navn to gange (fx to "Stue") → sæt producenten på, så man kan se forskel
+    const h: any = hass, cnt: Record<string, number> = {};
+    out.forEach((b) => (cnt[b.name] = (cnt[b.name] || 0) + 1));
+    out.forEach((b) => {
+      if (cnt[b.name] < 2) return;
+      const d = h.devices?.[h.entities?.[b.id]?.device_id];
+      b.name += " · " + (d?.manufacturer || b.id.replace(/^sensor\./, "")).replace(/ of Sweden$/, "");
+    });
     return out.sort((a, b) => a.v - b.v || a.name.localeCompare(b.name, "da"));
   }, [hass]);
   const low = cfg.low_battery ?? 20;
