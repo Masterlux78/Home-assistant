@@ -96,6 +96,14 @@ export function AktivitetCard({ hass, config }: { hass: Hass; config: AktivitetC
   }, [(cfg.log_domains || []).join()]);
 
   const total = days.reduce((a, d) => a + d.count, 0);
+  /* farverne følger fordelingen: hver nuance dækker ca. en fjerdedel af dagene, så én ekstrem dag ikke gør resten ens */
+  const q = (() => {
+    const v = days.map((d) => d.count).filter((x) => x > 0).sort((a, b) => a - b);
+    if (v.length < 8) return undefined;
+    const at = (f: number) => v[Math.min(v.length - 1, Math.floor(f * v.length))];
+    const t: [number, number, number] = [at(0.25), at(0.5), at(0.75)];
+    return t[0] < t[1] && t[1] < t[2] ? t : undefined;
+  })();
   const pickDay = pick ? days.find((d) => d.date === pick) : null;
 
   return (
@@ -118,7 +126,7 @@ export function AktivitetCard({ hass, config }: { hass: Hass; config: AktivitetC
           <h2 className="v2-heading">Strøm hver dag</h2>
           <div className="overflow-x-auto pb-1">
             {days.length > 0 && <ActivityHeatmap days={days} label="Strømforbrug pr. dag det seneste år" period="det seneste år" unit={{ one: "kWh", other: "kWh" }}
-              weekStartsOn={1} locale="da-DK" selectedDate={pick} onSelectDate={(d) => setPick((p) => (p === d ? null : d))} />}
+              weekStartsOn={1} locale="da-DK" thresholds={q} selectedDate={pick} onSelectDate={(d) => setPick((p) => (p === d ? null : d))} />}
           </div>
           <p className="v2-caption text-[var(--text-muted)]">
             {pickDay ? `${new Intl.DateTimeFormat("da-DK", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(pickDay.date + "T12:00:00Z"))}: ${pickDay.count.toLocaleString("da-DK")} kWh`
