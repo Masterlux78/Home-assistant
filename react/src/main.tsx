@@ -82,7 +82,7 @@ define("hjem-styring-card", StyringCard, STYRING_DEFAULT, (c: StyringConfig) => 
 (() => {
   if (document.getElementById("hjem-island")) return;
   const host = document.createElement("div"); host.id = "hjem-island";
-  host.style.cssText = "position:fixed;inset:0 0 auto 0;z-index:5;pointer-events:none;";
+  host.style.cssText = "position:fixed;inset:auto 0 0 0;z-index:5;pointer-events:none;";
   const sr = host.attachShadow({ mode: "open" }); sr.adoptedStyleSheets = [sheet];
   const mount = document.createElement("div"); sr.appendChild(mount);
   let root: Root | null = null;

@@ -83,7 +83,7 @@ export function Island() {
         {snap.lights > 0 && <span className="flex items-center gap-1 opacity-60"><Lightbulb className="size-3" />{snap.lights}</span>}</>);
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-[62px] z-[8] flex justify-center">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[max(18px,env(safe-area-inset-bottom))] z-[8] flex justify-center">
       <div className="pointer-events-auto cursor-pointer" onClick={toggle} title="Tryk for at folde ud">
         <DynamicIsland view={view} compact={compact} className="bg-black text-white ring-1 ring-white/10">
           <DynamicIslandView id="home" className="gap-6">
