@@ -1,5 +1,5 @@
 // Flytracker i Skytile-stil: det nærmeste fly over huset med kort, billede, højde, fart og rute.
-// Position: en REST-sensor i Home Assistant (adsb.lol), fordi deres API ikke kan hentes direkte fra en browser.
+// Kort: Esri World Dark Gray (gratis, med kildeangivelse). Position: en REST-sensor i Home Assistant (adsb.lol), fordi deres API ikke kan hentes direkte fra en browser.
 // Rute og flytype: adsbdb.com. Billede: Planespotters.net (med fotografens navn, som de kræver).
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
@@ -56,17 +56,20 @@ function MapTiles({ lat, lon, home, track }: { lat: number; lon: number; home?: 
   const tiles = [];
   for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
     const x = (((tx + dx) % n) + n) % n, y = ty + dy; if (y < 0 || y >= n) continue;
-    tiles.push(<img key={`${dx}:${dy}`} alt="" draggable={false} src={`https://basemaps.cartocdn.com/dark_all/${z}/${x}/${y}.png`}
-      className="absolute size-64 max-w-none select-none" style={{ left: `calc(50% + ${(dx - fx) * T}px)`, top: `calc(50% + ${(dy - fy) * T}px)` }} />);
+    const st = { left: `calc(50% + ${(dx - fx) * T}px)`, top: `calc(50% + ${(dy - fy) * T}px)`, width: T, height: T };
+    tiles.push(<img key={`b${dx}:${dy}`} alt="" draggable={false} src={`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/${z}/${y}/${x}`}
+      className="absolute max-w-none select-none" style={st} />);
+    tiles.push(<img key={`l${dx}:${dy}`} alt="" draggable={false} src={`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/${z}/${y}/${x}`}
+      className="pointer-events-none absolute max-w-none select-none" style={st} />);
   }
   return (
-    <div className="relative size-full overflow-hidden rounded-2xl bg-[#111]">
+    <div className="relative size-full overflow-hidden rounded-2xl bg-[#1d1f22]" data-noglas>
       {tiles}
       {home && <span className="absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[#3ecf8e] shadow" style={pos(home[0], home[1])} title="Hjem" />}
       <span className="absolute -translate-x-1/2 -translate-y-1/2 text-[#ffd84a] drop-shadow-[0_0_8px_rgba(255,216,74,.7)]" style={{ ...pos(lat, lon) }}>
         <svg viewBox="0 0 24 24" width="34" height="34" style={{ transform: `rotate(${track ?? 0}deg)` }} fill="currentColor"><path d="M12 2c.8 0 1.3.9 1.3 2v5.2l7.7 4.5v2l-7.7-2.3v4.4l2.2 1.7V21L12 20l-3.5 1v-1.5l2.2-1.7v-4.4L3 15.7v-2l7.7-4.5V4c0-1.1.5-2 1.3-2z" /></svg>
       </span>
-      <span className="absolute bottom-1.5 left-2 text-[9px] text-white/50">© OpenStreetMap · © CARTO</span>
+      <span className="absolute bottom-1.5 left-2 text-[9px] text-white/50">Esri, HERE, Garmin · © OpenStreetMap</span>
     </div>
   );
 }
