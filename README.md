@@ -97,6 +97,13 @@ den ud med cover og knapper. Kører støvsugeren, ses det også. Åbnes en dør 
 folder den sig kort ud med en besked. Den kommer automatisk med `hjem-react.js` og kan slås fra med
 `window.hjemIslandOff = true`.
 
+## Glas mode
+
+`hjem-react.js` har en lille glasmotor: når den er slået til, får Hjem-siderne Hjem Glas-gradienten som baggrund
+(dæmpet om aftenen), og alle mørke flader i Hjem-kortene, pop-ups, den dynamiske ø og søgningen bliver frostet glas.
+Grå tekst gøres lysere, så den kan læses. Slå til og fra med en knap, der sender hændelsen `hjem-glas-toggle`
+(fx `event: hjem-glas-toggle` på en chip i topbjælken) eller med `hjemGlas.toggle()`. Valget huskes pr. skærm.
+
 ### Byg
 
 ```

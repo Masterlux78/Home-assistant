@@ -15,6 +15,7 @@ import { StatusCard, STATUS_DEFAULT, type StatusConfig } from "./StatusCard";
 import { StyringCard, STYRING_DEFAULT, type StyringConfig } from "./StyringCard";
 import { AktivitetCard, AKTIVITET_DEFAULT, type AktivitetConfig } from "./AktivitetCard";
 import { Island } from "./Island";
+import { initGlass } from "./Glass";
 
 // Tailwind v4 bruger @property-regler, som ikke virker inde i shadow DOM – de lægges én gang i dokumentet.
 const props = css.match(/@property[^{]+\{[^}]*\}/g) || [];
@@ -94,3 +95,5 @@ define("hjem-styring-card", StyringCard, STYRING_DEFAULT, (c: StyringConfig) => 
   window.addEventListener("location-changed", () => setTimeout(sync, 0)); window.addEventListener("popstate", sync);
   setTimeout(sync, 0);
 })();
+
+initGlass();
