@@ -7,11 +7,13 @@
     "build": "bash build.sh"
   },
   "dependencies": {
+    "@remixicon/react": "^4.9.0",
     "@ui-sdk/core": "^0.1.0-beta.13",
     "@ui-sdk/react": "^0.1.0-beta.13",
     "clsx": "^2.1.1",
     "motion": "^12.43.0",
     "react": "^19.2.3",
+    "react-aria-components": "^1.23.0",
     "react-dom": "^19.2.3",
     "recharts": "^3.8.0",
     "tailwind-merge": "^3.7.3"

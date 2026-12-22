@@ -1,5 +1,8 @@
 @import "tailwindcss" source(none);
 @source "./";
+@import "./boardui/theme.css";
+@import "./boardui/typography.css";
+@import "./boardui/globals.css";
 @custom-variant dark (&:where(.dark, .dark *, [data-theme=dark], [data-theme=dark] *));
 
 :host, .dark {
@@ -21,3 +24,7 @@
   --color-primary: var(--primary);
   --font-sans: -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
 }
+
+/* BoardUI: skrifttype og baggrund til statuskortet */
+:host { --font-inter: -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif; --font-mono-source: ui-monospace, Menlo; }
+.bu-root { font-family: var(--font-sans); background: var(--color-background-full, #0b0b0c); -webkit-font-smoothing: antialiased; color-scheme: dark; }

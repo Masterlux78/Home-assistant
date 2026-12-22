@@ -1,8 +1,12 @@
+import { enableShadowDOM } from "react-stately/private/flags/flags";
+enableShadowDOM();   // react-aria skal vide, at kortene ligger i shadow DOM
+
 import { createRoot, type Root } from "react-dom/client";
 import { useSyncExternalStore } from "react";
 import css from "../dist/tw.css";
 import { StromCard, type Hass, type StromConfig } from "./StromCard";
 import { LysCard, LYS_DEFAULT, type LysConfig } from "./LysCard";
+import { StatusCard, STATUS_DEFAULT, type StatusConfig } from "./StatusCard";
 
 // Tailwind v4 bruger @property-regler, som ikke virker inde i shadow DOM – de lægges én gang i dokumentet.
 const props = css.match(/@property[^{]+\{[^}]*\}/g) || [];
@@ -26,12 +30,12 @@ function Bridge({ store, config, C }: { store: HassStore; config: any; C: any })
 const DEF: StromConfig = { energy: "sensor.watts_live_5005428_positive_active_energy", cost: "sensor.watts_live_5005428_positive_active_energy_cost",
   power: "sensor.watts_live_5005428_positive_active_power", price: "sensor.elpriser_inkl_afgifter" };
 
-function define(tag: string, C: any, def: any, watch: (c: any) => string[]) {
+function define(tag: string, C: any, def: any, watch: (c: any, h: any) => string[]) {
   class Card extends HTMLElement {
     private root?: Root; private store = new HassStore(); private cfg: any = def; private sig = "";
     setConfig(c: any) { this.cfg = { ...def, ...(c || {}) }; this.render(); }
     set hass(h: any) {   // tegn kun om, når en af kortets egne enheder har ændret sig
-      const sig = watch(this.cfg).map((e) => { const s = h.states[e]; return s ? s.last_updated + s.state : "-"; }).join("|");
+      const sig = watch(this.cfg, h).map((e) => { const s = h.states[e]; return s ? s.last_updated + s.state : "-"; }).join("|");
       if (!this.store.h || sig !== this.sig) { this.sig = sig; this.store.set(h); }
     }
     getCardSize() { return 6; }
@@ -49,5 +53,12 @@ function define(tag: string, C: any, def: any, watch: (c: any) => string[]) {
 }
 define("hjem-strom-card", StromCard, DEF, (c: StromConfig) => [c.power, c.price || ""]);
 define("hjem-lys-card", LysCard, LYS_DEFAULT, (c: LysConfig) => c.rooms.flatMap((r) => r.lights.map((l: any) => (typeof l === "string" ? l : l.entity))));
+// statuskortet følger også alle batterier og opdateringer; listen over dem bygges højst hvert minut
+let autoIds: string[] = [], autoAt = 0;
+const statusWatch = (c: StatusConfig, h: any) => {
+  if (Date.now() - autoAt > 60e3) { autoAt = Date.now(); autoIds = Object.values<any>(h.states).filter((s) => s.entity_id.startsWith("update.") || (s.entity_id.startsWith("sensor.") && s.attributes.device_class === "battery")).map((s) => s.entity_id); }
+  return [...c.stats.map((s) => s.entity), ...autoIds];
+};
+define("hjem-status-card", StatusCard, STATUS_DEFAULT, statusWatch);
 (window as any).customCards = (window as any).customCards || [];
-(window as any).customCards.push({ type: "hjem-strom-card", name: "Hjem Strøm (React + EvilCharts)" }, { type: "hjem-lys-card", name: "Hjem Lys (React + Liquid Glass)" });
+(window as any).customCards.push({ type: "hjem-strom-card", name: "Hjem Strøm (React + EvilCharts)" }, { type: "hjem-lys-card", name: "Hjem Lys (React + Liquid Glass)" }, { type: "hjem-status-card", name: "Hjem Status (React + BoardUI)" });

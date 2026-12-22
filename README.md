@@ -44,6 +44,23 @@ rooms:            # valgfrit – standard er husets rum
         name: Loftlys
 ```
 
+## hjem-status-card (React + BoardUI)
+
+Status i huset: fire stat-kort med 24 timers graf (rør ved grafen for at se hver time), et notifikationscenter med
+beskeder, reparationer, opdateringer og lave batterier, og en liste over alle batterier med målere – laveste først.
+
+```yaml
+type: custom:hjem-status-card
+# valgfrit
+title: Status i huset
+low_battery: 20        # under denne grænse kommer batteriet i beskederne
+batteries_shown: 8     # resten vises med "Vis alle"
+exclude: [sensor.nogle_batteri]
+stats:
+  - { entity: sensor.stue_temperature, label: Inde · stuen, unit: "°", decimals: 1 }
+  - { entity: sensor.watts_live_5005428_positive_active_power, label: Strøm nu, unit: " W", lowerIsBetter: true }
+```
+
 ### Byg
 
 ```
@@ -52,3 +69,4 @@ cd react && npm ci && npm run build   # skriver dist/hjem-react.js
 
 EvilCharts-komponenterne i `react/src/registry` er MIT-licenseret, © 2026 Gurbinder (se `react/EVILCHARTS-LICENSE`).
 Liquid Glass UI i `react/src/liquid-glass` er MIT-licenseret, © 2026 Bilal Abdullah Gürşen (se `react/LIQUIDGLASS-LICENSE`).
+BoardUI i `react/src/boardui` er MIT-licenseret, © 2026 Mertcan Dundar Esmergul (se `react/BOARDUI-LICENSE`).
