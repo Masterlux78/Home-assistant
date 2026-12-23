@@ -3,7 +3,7 @@
 // Billeder: Planespotters.net. Kort: Esri World Dark Gray.
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useDragControls } from "motion/react";
 
 type Hass = { states: Record<string, any>; config?: { latitude?: number; longitude?: number } };
 export type SkyConfig = { entity: string; title?: string; photos?: number; center?: string };
@@ -192,6 +192,7 @@ function Detail({ a, onClose }: { a: Ac; onClose: () => void }) {
   useEffect(() => { let on = true; setInfo(null); setPh(undefined); aircraft(a.hex).then((x) => on && setInfo(x)); photoBig(a.hex).then((x) => on && setPh(x)); return () => { on = false; }; }, [a.hex]);
   useEffect(() => { const k = (e: KeyboardEvent) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
   const x = a.raw || {}, c = COLORS[a.kind];
+  const grab = useDragControls();   // kun billedet trækker kortet ned; resten skal kunne rulle
   const who = r?.airline || info?.owner || a.owner || (a.kind === "private" ? "Privat" : a.kind === "military" ? "Militær" : "Ukendt selskab");
   // hvor langt på ruten
   let prog: number | undefined, left: number | undefined;
@@ -207,16 +208,16 @@ function Detail({ a, onClose }: { a: Ac; onClose: () => void }) {
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
       style={{ fontFamily: "-apple-system, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif" }}>
       <motion.div onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Detaljer for ${a.cs}`}
-        className="relative max-h-[90vh] w-full max-w-[560px] overflow-y-auto rounded-t-3xl border border-[#2ad4ff]/25 bg-gradient-to-b from-[#0d0826] to-[#120624] text-white shadow-[0_0_40px_rgba(42,212,255,.25)] sm:rounded-3xl"
+        className="relative max-h-[90dvh] w-full max-w-[560px] overflow-y-auto overscroll-contain rounded-t-3xl border border-[#2ad4ff]/25 bg-gradient-to-b from-[#0d0826] to-[#120624] text-white shadow-[0_0_40px_rgba(42,212,255,.25)] sm:rounded-3xl"
         initial={{ y: 60, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 60, opacity: 0 }} transition={{ type: "spring", damping: 28, stiffness: 320 }}
-        drag="y" dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }} onDragEnd={(_, i) => { if (i.offset.y > 120) onClose(); }}>
+        drag="y" dragListener={false} dragControls={grab} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }} onDragEnd={(_, i) => { if (i.offset.y > 120) onClose(); }}>
         {/* billede */}
-        <div className="relative h-44 w-full overflow-hidden bg-[#0a0f1e] sm:h-52">
+        <div className="relative h-44 w-full overflow-hidden bg-[#0a0f1e] sm:h-52" style={{ touchAction: "none" }} onPointerDown={(e) => grab.start(e)}>
           {ph?.src ? <img src={ph.src} alt="" className="h-full w-full object-cover" draggable={false} />
             : <div className="flex h-full items-center justify-center opacity-40"><Plane color={c} size={72} track={45} /></div>}
           <div className="absolute inset-0 bg-gradient-to-t from-[#0d0826] via-[#0d0826]/30 to-transparent" />
           <div className="absolute left-1/2 top-2 h-1 w-10 -translate-x-1/2 rounded-full bg-white/50 sm:hidden" />
-          <button type="button" onClick={onClose} aria-label="Luk" className="absolute right-3 top-3 flex size-8 items-center justify-center rounded-full bg-black/60 text-lg text-white hover:bg-black/80">✕</button>
+          <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={onClose} aria-label="Luk" className="absolute right-3 top-3 flex size-8 items-center justify-center rounded-full bg-black/60 text-lg text-white hover:bg-black/80">✕</button>
           {ph?.by && <a href={ph.link} target="_blank" rel="noreferrer" className="absolute right-3 bottom-2 text-[9px] text-white/60 hover:text-white">© {ph.by} / Planespotters</a>}
           <div className="absolute bottom-3 left-4">
             <div className="flex items-center gap-2">
@@ -275,7 +276,7 @@ function Detail({ a, onClose }: { a: Ac; onClose: () => void }) {
             <Line k="Signal" v={[src, typeof x.rssi === "number" ? `${fmt(x.rssi, 1)} dBFS` : "", typeof x.seen === "number" ? `set for ${fmt(x.seen, 1)} s siden` : ""].filter(Boolean).join(" · ")} />
           </div>
 
-          <div className="flex flex-wrap gap-2 pb-2">
+          <div className="flex flex-wrap gap-2 pb-[calc(8px+env(safe-area-inset-bottom))]">
             {[["Følg på adsb.fi", `https://globe.adsb.fi/?icao=${a.hex}`], ["Flightradar24", `https://www.flightradar24.com/${encodeURIComponent(a.cs)}`], ...(ph?.link ? [["Flere billeder", ph.link]] : [])].map(([t, u]) => (
               <a key={t} href={u} target="_blank" rel="noreferrer" className="rounded-sm border border-[#2ad4ff]/50 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#2ad4ff] hover:bg-[#2ad4ff]/10">{t} ↗</a>
             ))}
