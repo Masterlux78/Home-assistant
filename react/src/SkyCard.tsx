@@ -182,7 +182,7 @@ export function SkyCard({ hass, config }: { hass: Hass; config: SkyConfig }) {
     <div className="overflow-hidden rounded-3xl bg-gradient-to-b from-[#0b0620] to-[#120624] p-3 text-white sm:p-4" style={{ fontFamily: "-apple-system, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif" }}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="font-mono text-lg font-black tracking-[0.2em] text-white [text-shadow:0_0_10px_#2ad4ff]">{(where === "TELEFONEN" && !config.title ? "Himlen over dig" : cfg.title)?.toUpperCase()}</span>
+          <span className="font-mono text-lg font-black tracking-[0.2em] text-white [text-shadow:0_0_10px_#2ad4ff]">{(where === "TELEFONEN" && cfg.title === SKY_DEFAULT.title ? "Himlen over dig" : cfg.title)?.toUpperCase()}</span>
           <span className="flex items-center gap-1 font-mono text-[10px] text-[#3ecf8e]"><span className="size-1.5 animate-pulse rounded-full bg-[#3ecf8e]" />LIVE</span>
           <span className="font-mono text-[10px] text-[#ff4d8d]">◉ {where}</span>
         </div>
