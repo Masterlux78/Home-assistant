@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 
 type Hass = { states: Record<string, any>; config?: { latitude?: number; longitude?: number } };
-export type SkyConfig = { entity: string; title?: string; photos?: number };
+export type SkyConfig = { entity: string; title?: string; photos?: number; center?: string };
 export const SKY_DEFAULT: SkyConfig = { entity: "sensor.fly_i_luften", title: "Himlen over huset", photos: 6 };
 
 type Kind = "airline" | "private" | "military";
@@ -150,7 +150,11 @@ function Row({ a, sel, onSel, withPhoto }: { a: Ac; sel: boolean; onSel: () => v
 export function SkyCard({ hass, config }: { hass: Hass; config: SkyConfig }) {
   const cfg = { ...SKY_DEFAULT, ...config };
   const st = hass.states[cfg.entity];
-  const home: [number, number] = [hass.config?.latitude ?? 55.7, hass.config?.longitude ?? 12.5];
+  // Midtpunkt: telefonens position (person/device_tracker i "center"), ellers husets position
+  const c = cfg.center ? hass.states[cfg.center] : undefined;
+  const useC = typeof c?.attributes?.latitude === "number" && typeof c?.attributes?.longitude === "number";
+  const home: [number, number] = useC ? [c.attributes.latitude, c.attributes.longitude] : [hass.config?.latitude ?? 55.7, hass.config?.longitude ?? 12.5];
+  const where = !useC ? "HUSET" : c.state === "home" ? "HJEMME" : "TELEFONEN";
   const [range, setRange] = useState(() => { try { return +(localStorage.getItem("hjem-sky-range") || 50); } catch { return 50; } });
   const [filter, setFilter] = useState<Kind | "all">("all");
   const [sel, setSel] = useState<string | undefined>();
@@ -178,9 +182,9 @@ export function SkyCard({ hass, config }: { hass: Hass; config: SkyConfig }) {
     <div className="overflow-hidden rounded-3xl bg-gradient-to-b from-[#0b0620] to-[#120624] p-3 text-white sm:p-4" style={{ fontFamily: "-apple-system, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif" }}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="font-mono text-lg font-black tracking-[0.2em] text-white [text-shadow:0_0_10px_#2ad4ff]">{cfg.title?.toUpperCase()}</span>
+          <span className="font-mono text-lg font-black tracking-[0.2em] text-white [text-shadow:0_0_10px_#2ad4ff]">{(where === "TELEFONEN" && !config.title ? "Himlen over dig" : cfg.title)?.toUpperCase()}</span>
           <span className="flex items-center gap-1 font-mono text-[10px] text-[#3ecf8e]"><span className="size-1.5 animate-pulse rounded-full bg-[#3ecf8e]" />LIVE</span>
-          <span className="hidden font-mono text-[10px] text-[#ff4d8d] sm:inline">LUFTRUM SCANNES // AKTIV</span>
+          <span className="font-mono text-[10px] text-[#ff4d8d]">◉ {where}</span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <button type="button" onClick={() => setFilter("all")} className={chip(filter === "all", "#2ad4ff")} style={{ borderColor: "#2ad4ff", color: filter === "all" ? "#000" : "#2ad4ff", background: filter === "all" ? "#2ad4ff" : undefined }}>I luften {inRange.length}</button>

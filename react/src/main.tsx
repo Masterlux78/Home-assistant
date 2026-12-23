@@ -75,7 +75,7 @@ const statusWatch = (c: StatusConfig, h: any) => {
 define("hjem-status-card", StatusCard, STATUS_DEFAULT, statusWatch);
 define("hjem-aktivitet-card", AktivitetCard, AKTIVITET_DEFAULT, (c: AktivitetConfig) => c.gauges.map((g) => g.entity));
 define("hjem-fly-card", FlyCard, FLY_DEFAULT, (c: FlyConfig) => [c.entity]);
-define("hjem-sky-card", SkyCard, SKY_DEFAULT, (c: SkyConfig) => [c.entity]);
+define("hjem-sky-card", SkyCard, SKY_DEFAULT, (c: SkyConfig) => (c.center ? [c.entity, c.center] : [c.entity]));
 define("hjem-styring-card", StyringCard, STYRING_DEFAULT, (c: StyringConfig) => [c.climate || "", ...c.covers, ...c.actions.map((a) => a.when?.entity || "")]);
 (window as any).customCards = (window as any).customCards || [];
 (window as any).customCards.push({ type: "hjem-strom-card", name: "Hjem Strøm (React + EvilCharts)" }, { type: "hjem-lys-card", name: "Hjem Lys (React + Liquid Glass)" }, { type: "hjem-status-card", name: "Hjem Status (React + BoardUI)" }, { type: "hjem-styring-card", name: "Hjem Styring (React + Bencho)" }, { type: "hjem-aktivitet-card", name: "Hjem Aktivitet (React + Arc UI)" }, { type: "hjem-fly-card", name: "Hjem Fly over huset" }, { type: "hjem-sky-card", name: "Hjem Himlen over huset (radar)" });

@@ -146,7 +146,9 @@ Radar i "Sky Above"-stil med alle fly i nærheden. Bruger en REST-sensor mod ads
 
 ```yaml
 rest:
-  - resource_template: "https://opendata.adsb.fi/api/v2/lat/{{ state_attr('zone.home','latitude') | round(3) }}/lon/{{ state_attr('zone.home','longitude') | round(3) }}/dist/45"
+  - resource_template: >-
+      {% set p = 'person.thomas' if state_attr('person.thomas','latitude') is number else 'zone.home' %}
+      https://opendata.adsb.fi/api/v2/lat/{{ state_attr(p,'latitude') | round(3) }}/lon/{{ state_attr(p,'longitude') | round(3) }}/dist/45
     scan_interval: 15
     timeout: 10
     sensor:
@@ -166,4 +168,5 @@ recorder:
 ```yaml
 type: custom:hjem-sky-card
 entity: sensor.fly_i_luften
+center: person.thomas   # radaren følger telefonen; uden center bruges husets position
 ```
