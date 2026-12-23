@@ -66,9 +66,19 @@ function insideGlass(el: Element) {
   return false;
 }
 
+/** Ligger elementet (også gennem shadow DOM) under noget med data-noglas? */
+function noGlas(el: Element) {
+  let n: any = el;
+  for (let i = 0; n && i < 12; i++) {
+    if (n.closest?.("[data-noglas]")) return true;
+    const r = n.getRootNode?.(); n = r instanceof ShadowRoot ? r.host : null;
+  }
+  return false;
+}
+
 /* ---------- ét element ---------- */
 function glassEl(el: HTMLElement) {
-  if (glassed.has(el) || SKIP.has(el.tagName) || el.closest?.("[data-noglas]")) return;
+  if (glassed.has(el) || SKIP.has(el.tagName) || noGlas(el)) return;
   const cs = getComputedStyle(el);
   const bgc = rgba(cs.backgroundColor), img = cs.backgroundImage;
   const darkColor = !!bgc && bgc[3] > 0.35 && lum(bgc) < 70;
