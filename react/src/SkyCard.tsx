@@ -1,8 +1,9 @@
 // "Himlen over huset" i Sky Above-stil: radarkort med alle fly i nærheden og en liste med rute, højde, fart og billede.
 // Fly: REST-sensor i Home Assistant med alle fly fra adsb.fi opendata (attributten "aircraft", eller "ac" fra adsb.lol). Rute og flytype: adsbdb.com.
 // Billeder: Planespotters.net. Kort: Esri World Dark Gray.
-import { useEffect, useMemo, useRef, useState } from "react";
-import { motion } from "motion/react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
+import { AnimatePresence, motion } from "motion/react";
 
 type Hass = { states: Record<string, any>; config?: { latitude?: number; longitude?: number } };
 export type SkyConfig = { entity: string; title?: string; photos?: number; center?: string };
@@ -10,7 +11,7 @@ export const SKY_DEFAULT: SkyConfig = { entity: "sensor.fly_i_luften", title: "H
 
 type Kind = "airline" | "private" | "military";
 type Ac = { hex: string; cs: string; lat: number; lon: number; alt?: number; ground: boolean; gs?: number; track?: number; vr?: number;
-  type?: string; reg?: string; owner?: string; kind: Kind; km: number; brg: number };
+  type?: string; reg?: string; owner?: string; kind: Kind; km: number; brg: number; raw: any };
 type Route = { airline?: string; o?: string; oc?: string; d?: string; dc?: string };
 
 const COLORS: Record<Kind, string> = { airline: "#34d7ff", private: "#ffd84a", military: "#ff4d8d" };
@@ -38,6 +39,23 @@ const once = <T,>(k: string, f: () => Promise<T>): Promise<T | null> => { if (!c
 const route = (cs: string) => once<Route | null>("r:" + cs, async () => {
   const f = (await (await fetch(`https://api.adsbdb.com/v0/callsign/${encodeURIComponent(cs)}`)).json())?.response?.flightroute;
   return f ? { airline: f.airline?.name, o: f.origin?.iata_code, oc: f.origin?.municipality, d: f.destination?.iata_code, dc: f.destination?.municipality } : null;
+});
+type Apt = { iata?: string; icao?: string; name?: string; city?: string; country?: string; lat?: number; lon?: number };
+type RouteFull = { airline?: string; aicao?: string; country?: string; o: Apt; d: Apt };
+const apt = (x: any): Apt => ({ iata: x?.iata_code, icao: x?.icao_code, name: x?.name, city: x?.municipality, country: x?.country_name, lat: x?.latitude, lon: x?.longitude });
+const routeFull = (cs: string) => once<RouteFull | null>("rf:" + cs, async () => {
+  const f = (await (await fetch(`https://api.adsbdb.com/v0/callsign/${encodeURIComponent(cs)}`)).json())?.response?.flightroute;
+  return f ? { airline: f.airline?.name, aicao: f.airline?.icao, country: f.airline?.country, o: apt(f.origin), d: apt(f.destination) } : null;
+});
+type AcInfo = { type?: string; icao?: string; maker?: string; owner?: string; country?: string; reg?: string };
+const aircraft = (hex: string) => once<AcInfo | null>("a:" + hex, async () => {
+  const a = (await (await fetch(`https://api.adsbdb.com/v0/aircraft/${hex}`)).json())?.response?.aircraft;
+  return a ? { type: a.type, icao: a.icao_type, maker: a.manufacturer, owner: a.registered_owner, country: a.registered_owner_country_name, reg: a.registration } : null;
+});
+type Photo = { src: string; by?: string; link?: string };
+const photoBig = (hex: string) => once<Photo | null>("pb:" + hex, async () => {
+  const p = (await (await fetch(`https://api.planespotters.net/pub/photos/hex/${hex}`)).json())?.photos?.[0];
+  return p ? { src: p.thumbnail_large?.src || p.thumbnail?.src, by: p.photographer, link: p.link } : null;
 });
 const photo = (hex: string) => once<string | null>("p:" + hex, async () => {
   const p = (await (await fetch(`https://api.planespotters.net/pub/photos/hex/${hex}`)).json())?.photos?.[0];
@@ -147,6 +165,141 @@ function Row({ a, sel, onSel, withPhoto }: { a: Ac; sel: boolean; onSel: () => v
   );
 }
 
+/* ---------- detaljekortet, der glider op ---------- */
+const CAT: Record<string, string> = { A1: "Let fly", A2: "Lille fly", A3: "Mellemstort fly", A4: "Stort fly (B757)", A5: "Tungt fly", A6: "Meget hurtigt fly", A7: "Helikopter",
+  B1: "Svævefly", B2: "Ballon", B4: "Ultralet", B6: "Drone", C1: "Udrykningskøretøj", C2: "Servicekøretøj" };
+const SQ: Record<string, string> = { "7500": "Kapring", "7600": "Radiosvigt", "7700": "Nødsituation" };
+const fmt = (v: number, d = 0) => v.toLocaleString("da-DK", { maximumFractionDigits: d, minimumFractionDigits: d });
+
+function Tile({ k, v, sub, c }: { k: string; v?: ReactNode; sub?: ReactNode; c?: string }) {
+  if (v === undefined || v === null || v === "") return null;
+  return (
+    <div className="rounded-lg border border-[#2ad4ff]/15 bg-[#0a0f1e]/80 px-2.5 py-2">
+      <div className="font-mono text-[9px] uppercase tracking-wider text-white/45">{k}</div>
+      <div className="font-mono text-[15px] font-bold leading-tight" style={{ color: c || "#fff" }}>{v}</div>
+      {sub && <div className="font-mono text-[10px] text-white/50">{sub}</div>}
+    </div>
+  );
+}
+function Line({ k, v }: { k: string; v?: ReactNode }) {
+  if (v === undefined || v === null || v === "") return null;
+  return <div className="flex justify-between gap-3 border-b border-white/5 py-1.5 text-[12px]"><span className="text-white/50">{k}</span><span className="text-right font-medium text-white">{v}</span></div>;
+}
+
+function Detail({ a, onClose }: { a: Ac; onClose: () => void }) {
+  const [r, setR] = useState<RouteFull | null | undefined>(undefined), [info, setInfo] = useState<AcInfo | null>(null), [ph, setPh] = useState<Photo | null | undefined>(undefined);
+  useEffect(() => { let on = true; setR(undefined); if (a.kind === "airline") routeFull(a.cs).then((x) => on && setR(x)); else setR(null); return () => { on = false; }; }, [a.cs, a.kind]);
+  useEffect(() => { let on = true; setInfo(null); setPh(undefined); aircraft(a.hex).then((x) => on && setInfo(x)); photoBig(a.hex).then((x) => on && setPh(x)); return () => { on = false; }; }, [a.hex]);
+  useEffect(() => { const k = (e: KeyboardEvent) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  const x = a.raw || {}, c = COLORS[a.kind];
+  const who = r?.airline || info?.owner || a.owner || (a.kind === "private" ? "Privat" : a.kind === "military" ? "Militær" : "Ukendt selskab");
+  // hvor langt på ruten
+  let prog: number | undefined, left: number | undefined;
+  if (r?.o.lat != null && r?.d.lat != null) {
+    const done = distBrg([r.o.lat, r.o.lon!], [a.lat, a.lon]).km; left = distBrg([a.lat, a.lon], [r.d.lat, r.d.lon!]).km;
+    prog = Math.max(0, Math.min(1, done / (done + left)));
+  }
+  const vr = a.vr ?? undefined, sq = x.squawk ? String(x.squawk) : undefined;
+  const altM = a.alt !== undefined ? a.alt * 0.3048 : undefined;
+  const src = x.mlat?.length ? "MLAT" : x.tisb?.length ? "TIS-B" : x.type ? String(x.type).toUpperCase().replace(/_/g, " ") : undefined;
+  return (
+    <motion.div className="fixed inset-0 z-[9999] flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+      style={{ fontFamily: "-apple-system, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif" }}>
+      <motion.div onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Detaljer for ${a.cs}`}
+        className="relative max-h-[90vh] w-full max-w-[560px] overflow-y-auto rounded-t-3xl border border-[#2ad4ff]/25 bg-gradient-to-b from-[#0d0826] to-[#120624] text-white shadow-[0_0_40px_rgba(42,212,255,.25)] sm:rounded-3xl"
+        initial={{ y: 60, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 60, opacity: 0 }} transition={{ type: "spring", damping: 28, stiffness: 320 }}
+        drag="y" dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }} onDragEnd={(_, i) => { if (i.offset.y > 120) onClose(); }}>
+        {/* billede */}
+        <div className="relative h-44 w-full overflow-hidden bg-[#0a0f1e] sm:h-52">
+          {ph?.src ? <img src={ph.src} alt="" className="h-full w-full object-cover" draggable={false} />
+            : <div className="flex h-full items-center justify-center opacity-40"><Plane color={c} size={72} track={45} /></div>}
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0d0826] via-[#0d0826]/30 to-transparent" />
+          <div className="absolute left-1/2 top-2 h-1 w-10 -translate-x-1/2 rounded-full bg-white/50 sm:hidden" />
+          <button type="button" onClick={onClose} aria-label="Luk" className="absolute right-3 top-3 flex size-8 items-center justify-center rounded-full bg-black/60 text-lg text-white hover:bg-black/80">✕</button>
+          {ph?.by && <a href={ph.link} target="_blank" rel="noreferrer" className="absolute right-3 bottom-2 text-[9px] text-white/60 hover:text-white">© {ph.by} / Planespotters</a>}
+          <div className="absolute bottom-3 left-4">
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-3xl font-black tracking-wider [text-shadow:0_0_12px_currentColor]" style={{ color: c }}>{a.cs}</span>
+              <span className="rounded-sm px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-black" style={{ background: c }}>{NAMES[a.kind]}</span>
+            </div>
+            <div className="text-[15px] font-semibold">{who}</div>
+          </div>
+        </div>
+
+        <div className="space-y-3 p-4">
+          {sq && SQ[sq] && <div className="rounded-lg border border-[#ff4d8d] bg-[#ff4d8d]/15 px-3 py-2 text-center font-mono text-sm font-bold text-[#ff4d8d]">SQUAWK {sq} · {SQ[sq].toUpperCase()}</div>}
+
+          {/* rute */}
+          <div className="rounded-xl border border-[#2ad4ff]/20 bg-[#0a0f1e]/80 p-3">
+            {r?.o.iata && r?.d.iata ? (<>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0"><div className="font-mono text-2xl font-black text-[#34d7ff]">{r.o.iata}</div><div className="truncate text-[11px] text-white/80">{r.o.city}</div><div className="truncate text-[10px] text-white/45">{r.o.name}{r.o.country ? `, ${r.o.country}` : ""}</div></div>
+                <div className="min-w-0 text-right"><div className="font-mono text-2xl font-black text-[#34d7ff]">{r.d.iata}</div><div className="truncate text-[11px] text-white/80">{r.d.city}</div><div className="truncate text-[10px] text-white/45">{r.d.name}{r.d.country ? `, ${r.d.country}` : ""}</div></div>
+              </div>
+              {prog !== undefined && (<>
+                <div className="relative my-3 h-1 rounded-full bg-white/10">
+                  <div className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-[#34d7ff]/40 to-[#34d7ff]" style={{ width: `${prog * 100}%` }} />
+                  <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2" style={{ left: `${prog * 100}%` }}><Plane color="#34d7ff" size={20} track={90} glow /></div>
+                </div>
+                <div className="flex justify-between font-mono text-[10px] text-white/55"><span>{fmt(prog * 100)} % fløjet</span><span>{fmt(left!)} km tilbage</span></div>
+              </>)}
+            </>) : <div className="text-center text-[12px] text-white/55">{r === undefined && a.kind === "airline" ? "Henter rute …" : "Ruten er ikke delt for dette fly"}</div>}
+          </div>
+
+          {/* tal */}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <Tile k="Højde" v={a.ground ? "På jorden" : altM !== undefined ? `${fmt(altM)} m` : undefined} sub={a.alt !== undefined && !a.ground ? `${fmt(a.alt)} ft` : undefined} />
+            <Tile k="Stiger / daler" v={vr !== undefined && !a.ground ? `${vr > 0 ? "▲" : vr < 0 ? "▼" : ""} ${fmt(Math.abs(vr * 0.3048))} m/min` : undefined} sub={vr !== undefined && !a.ground ? `${fmt(vr)} ft/min` : undefined}
+              c={vr && vr > 300 ? "#3ecf8e" : vr && vr < -300 ? "#ffb84a" : undefined} />
+            <Tile k="Fart" v={a.gs !== undefined ? `${fmt(a.gs * 1.852)} km/t` : undefined} sub={a.gs !== undefined ? `${fmt(a.gs)} knob` : undefined} />
+            <Tile k="Kurs" v={a.track !== undefined ? `${fmt(a.track)}° ${DIRS[Math.round(a.track / 45) % 8]}` : undefined} />
+            <Tile k="Afstand" v={`${fmt(a.km, 1)} km`} sub={`mod ${DIRS[Math.round(a.brg / 45) % 8]} (${fmt(a.brg)}°)`} c={c} />
+            <Tile k="Squawk" v={sq} c={sq && SQ[sq] ? "#ff4d8d" : undefined} />
+            <Tile k="Valgt højde" v={typeof x.nav_altitude_mcp === "number" ? `${fmt(x.nav_altitude_mcp * 0.3048)} m` : undefined} sub={typeof x.nav_altitude_mcp === "number" ? `${fmt(x.nav_altitude_mcp)} ft` : undefined} />
+            <Tile k="Mach" v={typeof x.mach === "number" ? fmt(x.mach, 2) : undefined} sub={typeof x.tas === "number" ? `TAS ${fmt(x.tas * 1.852)} km/t` : undefined} />
+            <Tile k="Udetemperatur" v={typeof x.oat === "number" ? `${fmt(x.oat)} °C` : undefined} />
+            <Tile k="Vind" v={typeof x.ws === "number" ? `${fmt(x.ws * 1.852)} km/t` : undefined} sub={typeof x.wd === "number" ? `fra ${fmt(x.wd)}° ${DIRS[Math.round(x.wd / 45) % 8]}` : undefined} />
+          </div>
+
+          {/* flyet */}
+          <div className="rounded-xl border border-[#2ad4ff]/15 bg-[#0a0f1e]/60 px-3 py-1">
+            <Line k="Flytype" v={[info?.maker, info?.type].filter(Boolean).join(" ") || a.type} />
+            <Line k="ICAO-type" v={info?.icao || x.t} />
+            <Line k="Registrering" v={info?.reg || a.reg} />
+            <Line k="Ejer" v={info?.owner || a.owner} />
+            <Line k="Registreret i" v={info?.country} />
+            <Line k="Selskab (ICAO)" v={r?.aicao ? `${r.aicao}${r.country ? ` · ${r.country}` : ""}` : undefined} />
+            <Line k="Kategori" v={x.category ? `${CAT[x.category] || x.category} (${x.category})` : undefined} />
+            <Line k="Mode S" v={a.hex.toUpperCase()} />
+            <Line k="Signal" v={[src, typeof x.rssi === "number" ? `${fmt(x.rssi, 1)} dBFS` : "", typeof x.seen === "number" ? `set for ${fmt(x.seen, 1)} s siden` : ""].filter(Boolean).join(" · ")} />
+          </div>
+
+          <div className="flex flex-wrap gap-2 pb-2">
+            {[["Følg på adsb.fi", `https://globe.adsb.fi/?icao=${a.hex}`], ["Flightradar24", `https://www.flightradar24.com/${encodeURIComponent(a.cs)}`], ...(ph?.link ? [["Flere billeder", ph.link]] : [])].map(([t, u]) => (
+              <a key={t} href={u} target="_blank" rel="noreferrer" className="rounded-sm border border-[#2ad4ff]/50 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#2ad4ff] hover:bg-[#2ad4ff]/10">{t} ↗</a>
+            ))}
+          </div>
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
+
+/* lag på body, så kortet ligger over hele Home Assistant (med samme stylesheet som kortet) */
+function useLayer(anchor: RefObject<HTMLElement | null>) {
+  const [el, setEl] = useState<ShadowRoot | null>(null);
+  useEffect(() => {
+    const root = anchor.current?.getRootNode() as ShadowRoot | Document | undefined;
+    const host = document.createElement("div"); host.setAttribute("data-noglas", ""); host.className = "hjem-sky-layer";
+    const sr = host.attachShadow({ mode: "open" });
+    if (root && "adoptedStyleSheets" in root) sr.adoptedStyleSheets = [...root.adoptedStyleSheets];
+    document.body.appendChild(host); setEl(sr);
+    return () => host.remove();
+  }, []);
+  return el;
+}
+
 export function SkyCard({ hass, config }: { hass: Hass; config: SkyConfig }) {
   const cfg = { ...SKY_DEFAULT, ...config };
   const st = hass.states[cfg.entity];
@@ -159,6 +312,9 @@ export function SkyCard({ hass, config }: { hass: Hass; config: SkyConfig }) {
   const [filter, setFilter] = useState<Kind | "all">("all");
   const [sel, setSel] = useState<string | undefined>();
   const [map, setMap] = useState(true);
+  const [open, setOpen] = useState<Ac | undefined>();
+  const box = useRef<HTMLDivElement>(null);
+  const layer = useLayer(box);
 
   const all: Ac[] = useMemo(() => {
     const raw = st?.attributes?.ac ?? st?.attributes?.aircraft;
@@ -167,19 +323,23 @@ export function SkyCard({ hass, config }: { hass: Hass; config: SkyConfig }) {
       const cs = String(a.flight || a.r || a.hex).trim().toUpperCase();
       const { km, brg } = distBrg(home, [a.lat, a.lon]);
       return { hex: a.hex, cs, lat: a.lat, lon: a.lon, alt: typeof a.alt_baro === "number" ? a.alt_baro : typeof a.alt_geom === "number" ? a.alt_geom : undefined,
-        ground: a.alt_baro === "ground", gs: a.gs, track: a.track, vr: a.baro_rate ?? a.geom_rate, type: a.desc || a.t, reg: a.r, owner: a.ownOp, kind: kindOf(a, cs), km, brg } as Ac;
+        ground: a.alt_baro === "ground", gs: a.gs, track: a.track, vr: a.baro_rate ?? a.geom_rate, type: a.desc || a.t, reg: a.r, owner: a.ownOp, kind: kindOf(a, cs), km, brg, raw: a } as Ac;
     }).sort((x, y) => x.km - y.km);
   }, [st?.last_updated, home[0], home[1]]);
   const inRange = all.filter((a) => a.km <= range);
   const shown = inRange.filter((a) => filter === "all" || a.kind === filter);
   const count = (k: Kind) => inRange.filter((a) => a.kind === k).length;
+  // det åbne fly følger med live, så længe det stadig er i luften omkring dig
+  const live = open ? all.find((a) => a.hex === open.hex) || open : undefined;
+  const pick = (h: string) => { const a = all.find((x) => x.hex === h); setSel(h); if (a) setOpen(a); };
+  const close = () => { setOpen(undefined); setSel(undefined); };
   const pickRange = (r: number) => { setRange(r); try { localStorage.setItem("hjem-sky-range", String(r)); } catch { /* ok */ } };
 
   const chip = (on: boolean, color: string) => "rounded-sm border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider transition-colors " +
     (on ? "text-black" : "bg-transparent") + " " + (on ? "" : "hover:bg-white/5");
 
   return (
-    <div className="overflow-hidden rounded-3xl bg-gradient-to-b from-[#0b0620] to-[#120624] p-3 text-white sm:p-4" style={{ fontFamily: "-apple-system, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif" }}>
+    <div ref={box} className="overflow-hidden rounded-3xl bg-gradient-to-b from-[#0b0620] to-[#120624] p-3 text-white sm:p-4" style={{ fontFamily: "-apple-system, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif" }}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="font-mono text-lg font-black tracking-[0.2em] text-white [text-shadow:0_0_10px_#2ad4ff]">{(where === "TELEFONEN" && cfg.title === SKY_DEFAULT.title ? "Himlen over dig" : cfg.title)?.toUpperCase()}</span>
@@ -205,16 +365,17 @@ export function SkyCard({ hass, config }: { hass: Hass; config: SkyConfig }) {
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col items-center gap-2">
-            <Radar home={home} list={shown} range={range} sel={sel} onSel={setSel} showMap={map} />
+            <Radar home={home} list={shown} range={range} sel={sel} onSel={pick} showMap={map} />
             <button type="button" onClick={() => setMap((m) => !m)} className="rounded-sm border border-[#2ad4ff]/60 px-3 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#2ad4ff] hover:bg-[#2ad4ff]/10">
               Kort {map ? "til" : "fra"}</button>
           </div>
           <div className="flex max-h-[min(70vh,640px)] flex-col gap-1.5 overflow-y-auto pr-1">
             {shown.length === 0 ? <div className="py-10 text-center text-sm text-white/55">Ingen fly inden for {range} km lige nu</div>
-              : shown.map((a, i) => <Row key={a.hex} a={a} sel={sel === a.hex} onSel={() => setSel(sel === a.hex ? undefined : a.hex)} withPhoto={i < (cfg.photos ?? 6)} />)}
+              : shown.map((a, i) => <Row key={a.hex} a={a} sel={sel === a.hex} onSel={() => pick(a.hex)} withPhoto={i < (cfg.photos ?? 6)} />)}
           </div>
         </div>
       )}
+      {layer && createPortal(<AnimatePresence>{live && <Detail key={live.hex} a={live} onClose={close} />}</AnimatePresence>, layer as unknown as Element)}
       <div className="mt-2 text-right text-[9px] text-white/35">Data: adsb.fi · ruter: adsbdb · billeder: Planespotters.net · kort: Esri, HERE, Garmin, © OpenStreetMap</div>
     </div>
   );
