@@ -170,3 +170,8 @@ type: custom:hjem-sky-card
 entity: sensor.fly_i_luften
 center: person.thomas   # radaren følger telefonen; uden center bruges husets position
 ```
+
+## Farveskemaer til glas
+
+Knappen "Glas" i topbjælken åbner en vælger med "Fra" og 11 farveskemaer: Solnedgang, Nordlys, Hav, Lava, Skov, Rosé, Citrus, Midnat, Is, Neon og Grafit.
+Valget huskes pr. skærm (localStorage `hjem-glas` og `hjem-glas-tema`). Fra konsollen: `hjemGlas.setTheme("hav")`, `hjemGlas.open()`.
