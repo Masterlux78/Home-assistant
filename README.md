@@ -175,3 +175,15 @@ center: person.thomas   # radaren følger telefonen; uden center bruges husets p
 
 Knappen "Glas" i topbjælken åbner en vælger med "Fra" og 11 farveskemaer: Solnedgang, Nordlys, Hav, Lava, Skov, Rosé, Citrus, Midnat, Is, Neon og Grafit.
 Valget huskes pr. skærm (localStorage `hjem-glas` og `hjem-glas-tema`). Fra konsollen: `hjemGlas.setTheme("hav")`, `hjemGlas.open()`.
+
+## Spotify (hjem-spotify-app)
+
+Spotify-app med Hjem, Søg, Bibliotek, afspiller og valg af højttaler. Kræver Music Assistant med Spotify som musiktjeneste. Brug Music Assistants egne afspillere:
+
+```yaml
+type: custom:hjem-spotify-app
+players:
+  - id: media_player.stue
+    name: Stuen
+# height: calc(100dvh - 190px)
+```
