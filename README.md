@@ -187,3 +187,18 @@ players:
     name: Stuen
 # height: calc(100dvh - 190px)
 ```
+
+## Jellyfin (hjem-jellyfin-app)
+
+Aktive streams, fortsæt, nyt, søgning, genrer og afspilning på tv'et. Kræver Home Assistants Jellyfin-integration.
+Med udvidelsen `custom_components/jellyfin_thumbs` (kopiér til `/config/custom_components`, tilføj `jellyfin_thumbs:` i `configuration.yaml`, og genstart) kommer streams, "Fortsæt", "Nyt" og beskrivelser med. Den genbruger integrationens forbindelse, så der skal ikke bruges en API-nøgle.
+
+```yaml
+type: custom:hjem-jellyfin-app
+clients: sensor.jellyfin_active_clients
+server: http://jellyfin.local:8096   # valgfri: "Denne enhed" åbner Jellyfin her
+tvs:
+  - id: media_player.stue_tv
+    name: Tv i stuen
+    power: media_player.stue_google_tv   # valgfri: enhed der tænder tv'et
+```

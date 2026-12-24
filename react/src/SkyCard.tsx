@@ -288,7 +288,7 @@ function Detail({ a, onClose }: { a: Ac; onClose: () => void }) {
 }
 
 /* lag på body, så kortet ligger over hele Home Assistant (med samme stylesheet som kortet) */
-function useLayer(anchor: RefObject<HTMLElement | null>) {
+export function useLayer(anchor: RefObject<HTMLElement | null>) {
   const [el, setEl] = useState<ShadowRoot | null>(null);
   useEffect(() => {
     const root = anchor.current?.getRootNode() as ShadowRoot | Document | undefined;
