@@ -19,7 +19,7 @@ import { FlyCard, FLY_DEFAULT, type FlyConfig } from "./FlyCard";
 import { SkyCard, SKY_DEFAULT, type SkyConfig } from "./SkyCard";
 import { SpotifyApp, SPOTIFY_DEFAULT, type SpotifyConfig } from "./SpotifyApp";
 import { JellyfinApp, JELLYFIN_DEFAULT, type JellyfinConfig } from "./JellyfinApp";
-import { SkraafotoCard, SKRAA_DEFAULT, type SkraaConfig } from "./SkraafotoCard";
+import { SkraafotoCard, draw as skraaDraw, SKRAA_DEFAULT, type SkraaConfig } from "./SkraafotoCard";
 import { initGlass } from "./Glass";
 
 // Tailwind v4 bruger @property-regler, som ikke virker inde i shadow DOM – de lægges én gang i dokumentet.
@@ -87,7 +87,7 @@ define("hjem-styring-card", StyringCard, STYRING_DEFAULT, (c: StyringConfig) => 
 (window as any).customCards.push({ type: "hjem-strom-card", name: "Hjem Strøm (React + EvilCharts)" }, { type: "hjem-lys-card", name: "Hjem Lys (React + Liquid Glass)" }, { type: "hjem-status-card", name: "Hjem Status (React + BoardUI)" }, { type: "hjem-styring-card", name: "Hjem Styring (React + Bencho)" }, { type: "hjem-aktivitet-card", name: "Hjem Aktivitet (React + Arc UI)" }, { type: "hjem-fly-card", name: "Hjem Fly over huset" }, { type: "hjem-spotify-app", name: "Hjem Spotify (Music Assistant)" }, { type: "hjem-jellyfin-app", name: "Hjem Jellyfin" }, { type: "hjem-skraafoto-card", name: "Hjem Skråfoto" }, { type: "hjem-sky-card", name: "Hjem Himlen over huset (radar)" });
 
 // Deler React og Motion med andre private moduler (fx "Søg i huset"), så de ikke skal have deres egen kopi med.
-(window as any).hjemShared = (window as any).hjemShared || { react: ReactAll, "react-dom": ReactDOMAll, "react-dom/client": ReactDOMClientAll, "react/jsx-runtime": JSXRuntime, "motion/react": MotionReact };
+(window as any).hjemShared = (window as any).hjemShared || { skraaDraw, react: ReactAll, "react-dom": ReactDOMAll, "react-dom/client": ReactDOMClientAll, "react/jsx-runtime": JSXRuntime, "motion/react": MotionReact };
 
 // Den dynamiske ø (beUI) vises kun på Hjem-dashboardene og ligger i sin egen shadow DOM med samme stilark.
 (() => {
