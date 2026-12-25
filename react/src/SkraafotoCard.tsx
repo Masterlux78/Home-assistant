@@ -6,7 +6,7 @@ import { fromUrl, type GeoTIFF } from "geotiff";
 import { Columns2, House, Loader2, Minus, Plus } from "lucide-react";
 
 type Hass = { states: Record<string, any>; config?: any };
-export type SkraaConfig = { entity: string; title?: string; height?: string };
+export type SkraaConfig = { entity: string; title?: string; height?: string; shots?: Shot[] };   // shots: færdig liste i stedet for sensoren
 export const SKRAA_DEFAULT: SkraaConfig = { entity: "sensor.skraafoto", title: "Huset fra luften" };
 
 export type Shot = { id: string; year: string; dir: string; url: string; at?: string; x: number; y: number; w: number; h: number; off: number };
@@ -68,7 +68,7 @@ function Photo({ shot, view, W, H, onState, clip }: { shot: Shot; view: { dx: nu
 const ZOOM = [.5, .75, 1, 1.5, 2, 3, 4.5, 7, 10];
 export function SkraafotoCard({ hass, config }: { hass: Hass; config: SkraaConfig }) {
   const cfg = { ...SKRAA_DEFAULT, ...config }, st = hass.states[cfg.entity], z = hass.states["zone.home"]?.attributes || {}, lat = z.latitude ?? hass.config?.latitude, lon = z.longitude ?? hass.config?.longitude, el = hass.config?.elevation || 0;
-  const shots = useMemo(() => { const [X, Y] = utm32(lat, lon); return choose(st?.attributes?.features || [], X, Y, el); }, [st?.attributes?.features, lat, lon, el]);
+  const shots = useMemo(() => { if (cfg.shots?.length) return cfg.shots; const [X, Y] = utm32(lat, lon); return choose(st?.attributes?.features || [], X, Y, el); }, [config.shots, st?.attributes?.features, lat, lon, el]);
   const years = [...new Set(shots.map((s) => s.year))].sort().reverse(), [dir, setDir] = useState("north"), [year, setYear] = useState(""), [old, setOld] = useState(""), [cmp, setCmp] = useState(false), [cut, setCut] = useState(50);
   const [v, setV] = useState({ dx: 0, dy: 0, s: 1.5 }), [drag, setDrag] = useState<{ x: number; y: number; dx: number; dy: number } | null>(null), [pin, setPin] = useState(true), [s1, setS1] = useState(""), [s2, setS2] = useState("");
   const box = useRef<HTMLDivElement>(null), [sz, setSz] = useState({ W: 0, H: 0 });
@@ -85,7 +85,7 @@ export function SkraafotoCard({ hass, config }: { hass: Hass; config: SkraaConfi
     <style>{CSS}</style>
     <div className="hd"><div><h2>{cfg.title}</h2><p>{A ? (B ? `${when(B)} og ${when(A)}` : `Fotograferet ${when(A)}`) : "Flyfotos fra Klimadatastyrelsen"}</p></div>
       {!!dirs.length && <div className="seg" role="group" aria-label="Retning">{dirs.map(([d, n]) => <button key={d} className={d === D ? "on" : ""} aria-pressed={d === D} onClick={() => setDir(d)}>{n}</button>)}</div>}</div>
-    {!st || !A ? <div className="no">{!st ? "Sensoren til Skråfoto er ikke sat op endnu." : ["unavailable", "unknown"].includes(st.state) ? "Kunne ikke hente listen over flyfotos." : "Der er ingen flyfotos af dette sted."}</div> : <>
+    {!A ? <div className="no">{!st ? "Sensoren til Skråfoto er ikke sat op endnu." : ["unavailable", "unknown"].includes(st.state) ? "Kunne ikke hente listen over flyfotos." : "Der er ingen flyfotos af dette sted."}</div> : <>
       <div className="vw" ref={box} style={{ height: cfg.height || "min(62dvh, 640px)" }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(null)} onDoubleClick={() => zoom(1)}>
         <div className="ly" style={{ transform: t }}>{B && <Photo shot={B} view={v} {...sz} onState={setS2} />}<Photo shot={A} view={v} {...sz} onState={setS1} clip={B ? `inset(0 0 0 ${cut}%)` : undefined} />
           {pin && <i className="pin" style={{ left: sz.W / 2 - v.dx / v.s, top: sz.H / 2 - v.dy / v.s }} />}</div>

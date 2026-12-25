@@ -206,6 +206,7 @@ tvs:
 ## Skråfoto (hjem-skraafoto-card)
 
 Flyfotos af huset fra fire retninger og lige ned, for hvert år de er taget, med "Før og nu". Kræver en gratis nøgle fra Dataforsyningen, gemt i `secrets.yaml` som `dataforsyningen_token`, og en REST-sensor med listen over billeder (`features` som attribut). Nøglen sendes ikke til browseren.
+Listen fylder over 500 KB, så gem hellere de valgte billeder direkte i kortet som `shots` (`year`, `dir`, `url`, `at`, `x`, `y`, `w`, `h`; `x`/`y` er husets plads i billedet). Så er sensoren ikke nødvendig.
 
 ```yaml
 type: custom:hjem-skraafoto-card
