@@ -27,9 +27,9 @@ export function project(p: any, X: number, Y: number, Z: number): [number, numbe
   const q = S(f) * dx - S(o) * C(f) * dy + C(o) * C(f) * dz;
   const u = C(f) * C(k) * dx + (C(o) * S(k) + S(o) * S(f) * C(k)) * dy + (S(o) * S(k) - C(o) * S(f) * C(k)) * dz;
   const v = -C(f) * S(k) * dx + (C(o) * C(k) - S(o) * S(f) * S(k)) * dy + (S(o) * C(k) + C(o) * S(f) * S(k)) * dz;
-  // samme fortegn som saul: x = f·u/q, og række tælles som i saul (0 i kanten, midten er h/2)
+  // sauls række tælles nedefra; billedfilens tælles oppefra, så y vendes i forhold til saul
   const x = io.focal_length * u / q, y = io.focal_length * v / q;
-  return [w / 2 - (x - xx) / px, h / 2 - (y - yy) / px];
+  return [w / 2 - (x - xx) / px, h / 2 + (y - yy) / px];
 }
 /** Det billede pr. år og retning, hvor huset ligger tættest på midten. */
 export function choose(features: any[], X: number, Y: number, Z: number): Shot[] {
