@@ -202,3 +202,12 @@ tvs:
     name: Tv i stuen
     power: media_player.stue_google_tv   # valgfri: enhed der tænder tv'et
 ```
+
+## Skråfoto (hjem-skraafoto-card)
+
+Flyfotos af huset fra fire retninger og lige ned, for hvert år de er taget, med "Før og nu". Kræver en gratis nøgle fra Dataforsyningen, gemt i `secrets.yaml` som `dataforsyningen_token`, og en REST-sensor med listen over billeder (`features` som attribut). Nøglen sendes ikke til browseren.
+
+```yaml
+type: custom:hjem-skraafoto-card
+entity: sensor.skraafoto
+```

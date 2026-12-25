@@ -19,6 +19,7 @@ import { FlyCard, FLY_DEFAULT, type FlyConfig } from "./FlyCard";
 import { SkyCard, SKY_DEFAULT, type SkyConfig } from "./SkyCard";
 import { SpotifyApp, SPOTIFY_DEFAULT, type SpotifyConfig } from "./SpotifyApp";
 import { JellyfinApp, JELLYFIN_DEFAULT, type JellyfinConfig } from "./JellyfinApp";
+import { SkraafotoCard, SKRAA_DEFAULT, type SkraaConfig } from "./SkraafotoCard";
 import { initGlass } from "./Glass";
 
 // Tailwind v4 bruger @property-regler, som ikke virker inde i shadow DOM – de lægges én gang i dokumentet.
@@ -80,9 +81,10 @@ define("hjem-fly-card", FlyCard, FLY_DEFAULT, (c: FlyConfig) => [c.entity]);
 define("hjem-sky-card", SkyCard, SKY_DEFAULT, (c: SkyConfig) => (c.center ? [c.entity, c.center] : [c.entity]));
 define("hjem-spotify-app", SpotifyApp, SPOTIFY_DEFAULT, (c: SpotifyConfig) => c.players.map((p) => p.id));
 define("hjem-jellyfin-app", JellyfinApp, JELLYFIN_DEFAULT, (c: JellyfinConfig) => [c.clients || "", ...c.tvs.flatMap((t) => [t.id, t.power || ""])]);
+define("hjem-skraafoto-card", SkraafotoCard, SKRAA_DEFAULT, (c: SkraaConfig) => [c.entity]);
 define("hjem-styring-card", StyringCard, STYRING_DEFAULT, (c: StyringConfig) => [c.climate || "", ...c.covers, ...c.actions.map((a) => a.when?.entity || "")]);
 (window as any).customCards = (window as any).customCards || [];
-(window as any).customCards.push({ type: "hjem-strom-card", name: "Hjem Strøm (React + EvilCharts)" }, { type: "hjem-lys-card", name: "Hjem Lys (React + Liquid Glass)" }, { type: "hjem-status-card", name: "Hjem Status (React + BoardUI)" }, { type: "hjem-styring-card", name: "Hjem Styring (React + Bencho)" }, { type: "hjem-aktivitet-card", name: "Hjem Aktivitet (React + Arc UI)" }, { type: "hjem-fly-card", name: "Hjem Fly over huset" }, { type: "hjem-spotify-app", name: "Hjem Spotify (Music Assistant)" }, { type: "hjem-jellyfin-app", name: "Hjem Jellyfin" }, { type: "hjem-sky-card", name: "Hjem Himlen over huset (radar)" });
+(window as any).customCards.push({ type: "hjem-strom-card", name: "Hjem Strøm (React + EvilCharts)" }, { type: "hjem-lys-card", name: "Hjem Lys (React + Liquid Glass)" }, { type: "hjem-status-card", name: "Hjem Status (React + BoardUI)" }, { type: "hjem-styring-card", name: "Hjem Styring (React + Bencho)" }, { type: "hjem-aktivitet-card", name: "Hjem Aktivitet (React + Arc UI)" }, { type: "hjem-fly-card", name: "Hjem Fly over huset" }, { type: "hjem-spotify-app", name: "Hjem Spotify (Music Assistant)" }, { type: "hjem-jellyfin-app", name: "Hjem Jellyfin" }, { type: "hjem-skraafoto-card", name: "Hjem Skråfoto" }, { type: "hjem-sky-card", name: "Hjem Himlen over huset (radar)" });
 
 // Deler React og Motion med andre private moduler (fx "Søg i huset"), så de ikke skal have deres egen kopi med.
 (window as any).hjemShared = (window as any).hjemShared || { react: ReactAll, "react-dom": ReactDOMAll, "react-dom/client": ReactDOMClientAll, "react/jsx-runtime": JSXRuntime, "motion/react": MotionReact };
