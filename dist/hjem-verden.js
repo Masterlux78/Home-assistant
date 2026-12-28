@@ -2,7 +2,7 @@
    Bygger videre på husplan-card (3D-huset med lamper, robot, porte og tv) og lægger satellitkort, nabohuse, skyer,
    regnradar, fly, strøm og kameraer omkring det. Kort: type: custom:hjem-verden-card */
 (() => {
-  const VERSION = "1.1.2", D2R = Math.PI / 180, CIRC = 40075016.686;
+  const VERSION = "1.1.3", D2R = Math.PI / 180, CIRC = 40075016.686;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, k) => a + (b - a) * k;
   const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
   const smoothLog = (a, b, v) => smooth(Math.log(a), Math.log(b), Math.log(v));
@@ -107,6 +107,7 @@
         const R = t.env.roof; if (R) { R.zoom = 1; R.shift = 0; }
         Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: -80, far: 140 }); sun.shadow.camera.updateProjectionMatrix();
         V.sat = new Tiles(V, { url: URL_SAT, levels: [[0, 3], [1, 3], [3, 2], [5, 2]], min: 2 });
+        V.so = o.sat || [0, 0]; V.sat.g.position.set(-V.so[0], 0, -V.so[1]);   // satellitbilledet kan ligge nogle meter skævt
         this._clouds(); this._flow(); this._windows(); this._rings(); this._emitters(); this._sunArc();
         this._neighbours().catch(() => {}); this._towns().catch(() => {}); this._radar().catch(() => {});
         this._ui(); V.iv = setInterval(() => this._slow(), 2000); V.radT = Date.now();
@@ -213,7 +214,7 @@
         const roof = new T.MeshStandardMaterial({ map: tx, roughness: 0.95, side: T.DoubleSide, emissive: 0xffffff, emissiveMap: tx, emissiveIntensity: 0.28 });
         const walls = ["#c9bda6", "#a9745c", "#d9d4c8", "#b98f6d", "#9c9a94"].map((c) => new T.MeshStandardMaterial({ color: c, roughness: 0.95, side: T.DoubleSide }));
         const G = V.houses = new T.Group(); V.map.add(G);
-        const acc = new Map(), tri = (a, m) => { const l = acc.get(m) || []; for (const x of a) l.push(x); acc.set(m, l); }, flush = (a, m) => { const g = new T.BufferGeometry(), uv = []; for (let i = 0; i < a.length; i += 3) uv.push((a[i] - ex) / (N * s), 1 - (a[i + 2] - ey) / (N * s)); g.setAttribute("position", new T.Float32BufferAttribute(a, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); const h = new T.Mesh(g, m); h.castShadow = h.receiveShadow = true; G.add(h); };
+        const acc = new Map(), tri = (a, m) => { const l = acc.get(m) || []; for (const x of a) l.push(x); acc.set(m, l); }, flush = (a, m) => { const g = new T.BufferGeometry(), uv = []; for (let i = 0; i < a.length; i += 3) uv.push((a[i] + V.so[0] - ex) / (N * s), 1 - (a[i + 2] + V.so[1] - ey) / (N * s)); g.setAttribute("position", new T.Float32BufferAttribute(a, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); const h = new T.Mesh(g, m); h.castShadow = h.receiveShadow = true; G.add(h); };
         const plot = this._config.roof.plot && this._config.roof.plot.rect, c = Math.cos(V.F), sn = Math.sin(V.F);
         L.forEach((b, bi) => {
           let P = b.g.slice(0, -1).map(([la, lo]) => [(mercX(lo) - V.X0) * V.C, (mercY(la) - V.Y0) * V.C]);
