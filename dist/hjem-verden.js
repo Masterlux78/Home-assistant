@@ -2,7 +2,7 @@
    Bygger videre på husplan-card (3D-huset med lamper, robot, porte og tv) og lægger satellitkort, nabohuse, skyer,
    regnradar, fly, strøm og kameraer omkring det. Kort: type: custom:hjem-verden-card */
 (() => {
-  const VERSION = "1.1.0", D2R = Math.PI / 180, CIRC = 40075016.686;
+  const VERSION = "1.1.1", D2R = Math.PI / 180, CIRC = 40075016.686;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, k) => a + (b - a) * k;
   const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
   const smoothLog = (a, b, v) => smooth(Math.log(a), Math.log(b), Math.log(v));
@@ -138,7 +138,7 @@
         const dth = Math.atan2(Math.sin(-V.F - V.wtheta), Math.cos(-V.F - V.wtheta)); cam.theta = V.wtheta + dth * far;
         const st = lerp(0, 1, smoothLog(300, 2500, r)), mid = Math.sqrt(V.sx * V.sz); V.outer.scale.set(lerp(V.sx, mid, st), 1, lerp(V.sz, mid, st));
         // tag af og på efter afstand; på en smal skærm skal man længere væk for at se hele huset
-        const A = V.A = clamp(1.15 / (t.camera.aspect || 1), 1, 1.75);
+        const A = V.A = clamp(1.15 / (t.camera.aspect || 1), 1, 1.75); if (!V.fit && this._wrap.clientWidth) { V.fit = true; V.wr = cam.r = 64 * A; }
         if (e.roof && t.focus == null) { if (r < 27 * A && e.rtarget === 1) this._roofTo(0); else if (r > 31 * A && e.rtarget === 0) this._roofTo(1); }
         if (!e.flash && V.hc) { const open = 1 - e.rk; e.hemi.intensity = lerp(e.baseHemi * 1.3, Math.max(1.9, e.baseHemi * 1.3), open); e.hemi.color.copy(V.hc).lerp(V.white, open * 0.8); e.hemi.groundColor.copy(V.hg).lerp(V.white, open * 0.35); }
         const c = t.camera; c.near = Math.max(0.1, r * 0.02); c.far = r * 40 + 400; c.updateProjectionMatrix();
@@ -258,7 +258,7 @@
         }
       }
       _tickClouds(dt, r, day) {
-        const V = this._V, w = this._wx(), a = w ? w.attributes : {}, cover = clamp((a.cloud_coverage ?? 50) / 100, 0.12, 1), k = smoothLog(260, 900, r) * (1 - smoothLog(5000, 26000, r)) * (0.35 + 0.65 * cover), v = (+a.wind_speed || 10) / 3.6 * 3, b = ((+a.wind_bearing || 0) + 180) * D2R;
+        const V = this._V, w = this._wx(), a = w ? w.attributes : {}, cover = clamp((a.cloud_coverage ?? 50) / 100, 0.12, 1), k = smoothLog(260, 900, r) * (1 - smoothLog(2200, 9500, r)) * (0.35 + 0.65 * cover), v = (+a.wind_speed || 10) / 3.6 * 3, b = ((+a.wind_bearing || 0) + 180) * D2R;
         const yc = r * Math.cos(this._three.cam.phi), l = lerp(0.32, 1, day);
         V.cl.forEach((s) => { s.visible = k > 0.01; if (!s.visible) return; s.position.x += Math.sin(b) * v * dt; s.position.z -= Math.cos(b) * v * dt; if (Math.abs(s.position.x) > 5000) s.position.x *= -0.98; if (Math.abs(s.position.z) > 5000) s.position.z *= -0.98; s.material.opacity = k * s.userData.k * smooth(0, 260, Math.abs(yc - s.position.y)) * (s.position.y < yc ? 1 : 0); s.material.color.setRGB(l, l, l * 1.03); });
       }
@@ -419,7 +419,7 @@
           .cm{display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:9px 10px!important;border-radius:11px;background:rgba(255,181,46,.13)!important;margin-top:6px} .cm small{margin-left:auto;opacity:.7}
           .mk{position:absolute;left:0;top:0;will-change:transform;white-space:nowrap;display:none} .tx{font-size:12px;font-weight:600;text-shadow:0 1px 3px #000,0 0 9px rgba(0,0,0,.85)} .t1{font-size:15px} .t2{font-size:13.5px} .t5,.t6{font-size:11.5px;opacity:.88}
           .home i{position:absolute;width:14px;height:14px;margin:-7px;border-radius:50%;background:#ffb52e;border:2px solid #fff;box-shadow:0 0 0 0 rgba(255,181,46,.7);animation:pu 2.2s infinite} .home b{position:absolute;transform:translate(-50%,-30px);text-shadow:0 1px 5px #000;font-size:14px;color:#ffd27a} @keyframes pu{70%{box-shadow:0 0 0 20px rgba(255,181,46,0)}100%{box-shadow:0 0 0 0 rgba(255,181,46,0)}}
-          .pw span{position:absolute;transform:translate(10px,-50%);border-left:3px solid var(--c,#5df2b8);padding-left:8px;text-shadow:0 1px 5px #000,0 0 14px #000;font-size:14px} .pw b{font-size:21px} .pw small{display:block;opacity:.85;font-size:12px}
+          .pw span{position:absolute;transform:translate(10px,-50%);border-left:3px solid var(--c,#5df2b8);padding-left:8px;text-shadow:0 1px 5px #000,0 0 14px #000;font-size:14px} .pw.fl span{transform:translate(calc(-100% - 10px),-50%);border-left:0;border-right:3px solid var(--c,#5df2b8);padding:0 8px 0 0;text-align:right} .cam.fl span{left:auto;right:24px} .pw b{font-size:21px} .pw small{display:block;opacity:.85;font-size:12px}
           .cam button{position:absolute;transform:translate(-50%,-50%);width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:rgba(12,18,28,.8);border:2px solid #ffa62b;color:#ffc46b;--mdc-icon-size:19px} .cam span{position:absolute;left:24px;top:-15px;padding:6px 11px;border-radius:10px;background:rgba(12,18,28,.85);display:flex;gap:7px;align-items:center;--mdc-icon-size:18px;font-weight:600} .cam span:empty{display:none} .cam span small{opacity:.7;font-weight:500} .cam span ha-icon{color:#ffa62b}
           .fly span{position:absolute;left:13px;top:-8px;font-size:11px;font-weight:600;text-shadow:0 1px 3px #000,0 0 8px #000;color:#ffe9b0} .per i{position:absolute;transform:translate(-50%,-50%);width:34px;height:34px;border-radius:50%;border:2px solid #7dffcf;background:#123 center/cover;display:grid;place-items:center;font-style:normal;font-weight:700}
           .at{position:absolute;left:8px;bottom:3px;font-size:9px;opacity:.5;text-shadow:0 1px 2px #000}
@@ -436,7 +436,7 @@
         const mk = (cls, h) => { const e = document.createElement("div"); e.className = "mk " + cls; e.innerHTML = h; mks.appendChild(e); return e; }; U.mk = mk;
         U.home = mk("home", "<i></i><b>Hjem</b>"); const pw = mk("pw", "<span></span>"); U.pwm = pw; U.pw = pw.firstChild;
         V.rings.forEach((R) => { R.el = mk("cam", `<button><ha-icon icon="mdi:cctv"></ha-icon></button><span></span>`); R.el.firstChild.onclick = () => this._moreInfo(R.it.entity); });
-        U.lv.forEach((b) => (b.onclick = () => { const L = LEVELS.find((l) => l[0] === b.dataset.k); this._go(L[2] * (L[2] < 100 ? V.A : 1), L[0] === "land" ? this._ll(56.05, 10.9) : null); }));
+        U.lv.forEach((b) => (b.onclick = () => { const L = LEVELS.find((l) => l[0] === b.dataset.k); this._go(L[2] * (L[2] < 100 || L[0] === "land" ? V.A : 1), L[0] === "land" ? this._ll(56.05, 10.9) : null); }));
         U.sb.forEach((b) => (b.onclick = () => this._layer(b.dataset.l)));
         $(".play").onclick = () => { V.sim.play = !V.sim.play; this._simApply(); }; U.range.oninput = () => { V.sim.play = false; V.sim.h = +U.range.value; this._simApply(); };
         $(".now").onclick = () => { const n = this._homeNow(); V.sim.play = false; V.sim.h = n.getHours() + n.getMinutes() / 60; this._simApply(); };
@@ -445,8 +445,8 @@
       _layer(k) {
         const V = this._V, L = V.layers, U = V.ui;
         if (k === "strom") { if (!L.strom) { L.strom = true; L.stromp = true; } else if (!L.stromp) L.stromp = true; else { L.strom = L.stromp = false; } if (L.stromp) L.vejr = L.kamera = false; }
-        else if (k === "sol") { L.sol = !L.sol; if (L.sol) { const n = this._homeNow(); V.sim = { h: n.getHours() + n.getMinutes() / 60, play: false }; this._simApply(); if (this._three.cam.r > 400 || !this._roofShut()) this._go(80 * V.A); } else { V.sim = null; this._envUpdate(); } }
-        else { L[k] = !L[k]; if (L[k]) { L.stromp = false; L[k === "vejr" ? "kamera" : "vejr"] = false; if (k === "kamera" && (this._three.cam.r > 400 || !this._roofShut())) this._go(75 * V.A); } }
+        else if (k === "sol") { L.sol = !L.sol; if (L.sol) { const n = this._homeNow(); V.sim = { h: n.getHours() + n.getMinutes() / 60, play: false }; this._simApply(); if (this._three.cam.r > 400 || !this._roofShut()) this._go(64 * V.A); } else { V.sim = null; this._envUpdate(); } }
+        else { L[k] = !L[k]; if (L[k]) { L.stromp = false; L[k === "vejr" ? "kamera" : "vejr"] = false; if (k === "kamera" && (this._three.cam.r > 400 || !this._roofShut())) this._go(64 * V.A); } }
         U.sb.forEach((b) => b.classList.toggle("on", !!L[b.dataset.l])); const p = L.vejr ? "vejr" : L.kamera ? "kamera" : L.stromp ? "stromp" : null; U.pn.hidden = !p; if (p) this._panel(p);
       }
       _panel(k) {
@@ -458,7 +458,7 @@
       }
       _overlay() {
         const V = this._V, U = V.ui, t = this._three; if (!U) return; const T = V.T, r = t.cam.r, w = this._wrap.clientWidth, h = this._wrap.clientHeight, v = V.v || (V.v = new T.Vector3()), closed = t.env.rk > 0.5, [W, D] = this._config.scene.size;
-        const at = (el, x, y, z, on) => { if (on) { v.set(x, y, z).project(t.camera); on = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1; } if (!on) { if (el._o) { el.style.display = "none"; el._o = false; } return; } if (!el._o) { el.style.display = "block"; el._o = true; } el.style.transform = `translate(${((v.x + 1) / 2 * w).toFixed(1)}px,${((1 - v.y) / 2 * h).toFixed(1)}px)`; };
+        const at = (el, x, y, z, on) => { if (on) { v.set(x, y, z).project(t.camera); on = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1; } if (!on) { if (el._o) { el.style.display = "none"; el._o = false; } return; } if (!el._o) { el.style.display = "block"; el._o = true; } const px = (v.x + 1) / 2 * w; if (el._fl !== (px > w - 150)) { el._fl = px > w - 150; el.classList.toggle("fl", el._fl); } el.style.transform = `translate(${((v.x + 1) / 2 * w).toFixed(1)}px,${((1 - v.y) / 2 * h).toFixed(1)}px)`; };
         at(U.home, W / 2, 0, D / 2, r > 900); const c = V.curve.getPointAt(0.45); at(U.pwm, c.x, c.y, c.z, V.flow.visible);
         V.rings.forEach((R) => { const on = closed && r < 420 && (V.layers.kamera || !!R.hot); at(R.el, R.x, 1.2, R.z, on); if (on) { const s = R.seen, x = s ? `<ha-icon icon="${s.ic}"></ha-icon>${s.n} <small>${hhmm(new Date(s.at))}</small>` : ""; if (R._x !== x) { R._x = x; R.el.lastChild.innerHTML = x; } } });
         const p3 = V.v3 || (V.v3 = new T.Vector3()); V.planes.forEach((p) => { if (!p.m) return; if (!p.el) p.el = U.mk("fly", `<span>${esc((p.a.flight || p.a.r || "").trim())}</span>`); p.m.getWorldPosition(p3); at(p.el, p3.x, p3.y, p3.z, p.m.visible && r < (V.planes.size < 30 ? 9e5 : 160000)); });
