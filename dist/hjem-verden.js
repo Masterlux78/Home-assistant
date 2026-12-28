@@ -445,7 +445,7 @@
       _layer(k) {
         const V = this._V, L = V.layers, U = V.ui;
         if (k === "strom") { if (!L.strom) { L.strom = true; L.stromp = true; } else if (!L.stromp) L.stromp = true; else { L.strom = L.stromp = false; } if (L.stromp) L.vejr = L.kamera = false; }
-        else if (k === "sol") { L.sol = !L.sol; if (L.sol) { const n = this._homeNow(); V.sim = { h: n.getHours() + n.getMinutes() / 60, play: false }; this._simApply(); if (this._three.cam.r > 400 || this._three.cam.r < 29) this._go(80); } else { V.sim = null; this._envUpdate(); } }
+        else if (k === "sol") { L.sol = !L.sol; if (L.sol) { const n = this._homeNow(); V.sim = { h: n.getHours() + n.getMinutes() / 60, play: false }; this._simApply(); if (this._three.cam.r > 400 || !this._roofShut()) this._go(80 * V.A); } else { V.sim = null; this._envUpdate(); } }
         else { L[k] = !L[k]; if (L[k]) { L.stromp = false; L[k === "vejr" ? "kamera" : "vejr"] = false; if (k === "kamera" && (this._three.cam.r > 400 || !this._roofShut())) this._go(75 * V.A); } }
         U.sb.forEach((b) => b.classList.toggle("on", !!L[b.dataset.l])); const p = L.vejr ? "vejr" : L.kamera ? "kamera" : L.stromp ? "stromp" : null; U.pn.hidden = !p; if (p) this._panel(p);
       }
