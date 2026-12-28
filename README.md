@@ -212,3 +212,7 @@ Listen fylder over 500 KB, så gem hellere de valgte billeder direkte i kortet s
 type: custom:hjem-skraafoto-card
 entity: sensor.skraafoto
 ```
+
+## Hjem verden (`dist/hjem-verden.js`)
+
+`custom:hjem-verden-card` – ét billede, hvor man kniber fra rummene ud til huset, vejen, byen og hele landet. Bygger videre på `husplan-card` og læser huset fra dashboardet. Satellitkort, nabohuse, skyer, regnradar, fly, strøm, kameraer og en solkurve med skygger. Placeringen læses fra `zone.home`; `angle`, `dx` og `dy` retter huset ind på kortet.
