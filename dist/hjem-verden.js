@@ -2,7 +2,7 @@
    Bygger videre på husplan-card (3D-huset med lamper, robot, porte og tv) og lægger satellitkort, nabohuse, skyer,
    regnradar, fly, strøm og kameraer omkring det. Kort: type: custom:hjem-verden-card */
 (() => {
-  const VERSION = "1.2.1", D2R = Math.PI / 180, CIRC = 40075016.686;
+  const VERSION = "1.3.0", D2R = Math.PI / 180, CIRC = 40075016.686;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, k) => a + (b - a) * k;
   const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
   const smoothLog = (a, b, v) => smooth(Math.log(a), Math.log(b), Math.log(v));
@@ -103,6 +103,7 @@
         V.map = new T.Group(); V.map.rotation.y = -F; V.map.position.y = -0.02; V.outer = new T.Group(); V.outer.position.set(W / 2, 0, D / 2); V.outer.scale.set(sx, 1, sz); V.outer.add(V.map); scene.add(V.outer);
         Object.assign(t.cam, { theta: V.wtheta, phi: V.wphi, r: 70 });
         renderer.shadowMap.type = T.PCFSoftShadowMap;
+        const st0 = o.start; V.base = !!o.base; if (st0) { V.fit = true; V.wr = t.cam.r = st0.r; V.wtheta = t.cam.theta = st0.theta; V.wphi = t.cam.phi = st0.phi; Object.assign(V.layers, st0.layers); }
         super._envSetup(T, scene, hemi, sun, renderer);
         const R = t.env.roof; if (R) { R.zoom = 1; R.shift = 0; }
         Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: -80, far: 140 }); sun.shadow.camera.updateProjectionMatrix();
@@ -144,7 +145,8 @@
         if (!e.flash && V.hc) { const open = 1 - e.rk; e.hemi.intensity = lerp(e.baseHemi * 1.3, Math.max(1.9, e.baseHemi * 1.3), open); e.hemi.color.copy(V.hc).lerp(V.white, open * 0.8); e.hemi.groundColor.copy(V.hg).lerp(V.white, open * 0.35); }
         const c = t.camera; c.near = Math.max(0.1, r * 0.02); c.far = r * 40 + 400; c.updateProjectionMatrix();
         const sc = e.scene; if (sc.fog) { sc.fog.near = r * 1.15; sc.fog.far = r * 5; }
-        if (e.parts) e.parts.obj.visible = r < 170; e.clouds.forEach((g) => { g.visible = false; });
+        if (e.parts) e.parts.obj.visible = r < 170 && !(V.base && e.rk < 0.5);
+        if (V.base && !t.anim && e.rk === 1 && r > 33 * A) this._floor("ground", true);   // ude igen: tilbage til hele huset e.clouds.forEach((g) => { g.visible = false; });
         const day = e.day == null ? 1 : e.day, nightMap = lerp(0.3, 0.72, far); V.tint.setRGB(lerp(nightMap * 0.75, 1, day), lerp(nightMap * 0.85, 1, day), lerp(nightMap * 1.15, 1, day));
         // kortfliser
         if ((V.frame++ & 7) === 0) {
@@ -270,7 +272,7 @@
       _flow() {
         const V = this._V, T = V.T, [W, D] = this._config.scene.size, X = (u) => W / 2 + u * V.sx, Z = (v) => D / 2 + v * V.sz, g = V.flow = new T.Group();
         // stikledning: [u,v] på grunden fra vejen til måleren, derfra ind gennem væggen til gruppetavlen (scenens x,y,z)
-        const F = this._config.verden.flow || { path: [[0, 26], [0, 4.6]], meter: [W / 2, 1.2, D + 0.4], board: [W / 2, 1.2, D / 2] };
+        const F = (V.base ? this._config.verden.flow_base : this._config.verden.flow) || { path: [[0, 26], [0, 4.6]], meter: [W / 2, 1.2, D + 0.4], board: [W / 2, 1.2, D / 2] };
         const pts = F.path.map(([u, v]) => new T.Vector3(X(u), 0.22, Z(v))), M = new T.Vector3(...F.meter), B = new T.Vector3(...F.board); pts.push(new T.Vector3(M.x, 0.22, M.z), M);
         const line = (P, rad) => { const c = new T.CurvePath(); let a = P[0]; for (let i = 1; i < P.length - 1; i++) { const p = P[i], q = P[i + 1], l = Math.min(rad, a.distanceTo(p) * 0.45, p.distanceTo(q) * 0.45), e = p.clone().lerp(a, l / a.distanceTo(p)), f = p.clone().lerp(q, l / p.distanceTo(q)); c.add(new T.LineCurve3(a, e)); c.add(new T.QuadraticBezierCurve3(e, p, f)); a = f; } c.add(new T.LineCurve3(a, P[P.length - 1])); return c; };
         const cu = V.curve = line(pts, 1.4), ci = V.curveIn = line([M, new T.Vector3(B.x, M.y, M.z), B], 0.3); V.flowLen = [cu.getLength(), ci.getLength()]; V.meter = M; V.board = B;
@@ -282,7 +284,7 @@
         this._three.scene.add(g);
       }
       _tickFlow(dt, r) {
-        const V = this._V, on = V.layers.strom && r > 29 * (V.A || 1) && r < 260 && this._three.env.rk > 0.6; V.flow.visible = on; if (!on) return;
+        const V = this._V, rk = this._three.env.rk, on = V.layers.strom && ((r > 29 * (V.A || 1) && r < 260 && rk > 0.6) || (V.base && rk < 0.4)); V.flow.visible = on; if (!on) return;
         const kw = V.kw || 0; V.dots.forEach((m) => { m.userData.p = (m.userData.p + dt * (1.2 + Math.min(kw, 8) * 1.7) / (V.flowLen[0] + V.flowLen[1])) % 1; const d = m.userData.p * (V.flowLen[0] + V.flowLen[1]); if (d < V.flowLen[0]) V.curve.getPointAt(d / V.flowLen[0], m.position); else V.curveIn.getPointAt(Math.min(1, (d - V.flowLen[0]) / V.flowLen[1]), m.position); m.scale.setScalar(0.8 + 0.25 * Math.sin(V.tm * 5 + m.userData.p * 9)); });
       }
 
@@ -421,7 +423,7 @@
           .vui button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;pointer-events:auto}
           .gl{background:rgba(12,18,28,.66);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4);box-shadow:0 8px 30px rgba(0,0,0,.35)}
           .bot{position:absolute;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:9px;width:min(560px,calc(100% - 20px))}
-          .lv{display:flex;border-radius:999px;padding:4px;max-width:100%} .lv button{padding:9px 14px;border-radius:999px;font-weight:600;opacity:.72;white-space:nowrap;transition:background .25s,color .25s} .lv button.on{background:#fff;color:#0d1420;opacity:1}
+          .lv[hidden]{display:none!important} .lv{display:flex;border-radius:999px;padding:4px;max-width:100%} .lv button{padding:9px 14px;border-radius:999px;font-weight:600;opacity:.72;white-space:nowrap;transition:background .25s,color .25s} .lv button.on{background:#fff;color:#0d1420;opacity:1}
           .tl{display:flex;align-items:center;gap:10px;border-radius:16px;padding:8px 14px;width:100%;box-sizing:border-box;pointer-events:auto} .tl[hidden]{display:none} .tl ha-icon{--mdc-icon-size:22px} .tl input{flex:1;min-width:0;accent-color:#ffb52e;height:26px} .tl b{font-variant-numeric:tabular-nums;min-width:42px;text-align:right} .tl .now{padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.14);font-weight:600}
           .side{position:absolute;top:12px;right:12px;display:flex;flex-direction:column;gap:8px;align-items:flex-end} .sb{display:flex;flex-direction:column;border-radius:18px;padding:4px} .sb button{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;opacity:.75} .sb button.on{background:#ffb52e;color:#17120a;opacity:1} .sb ha-icon{--mdc-icon-size:22px}
           .pn{position:absolute;top:12px;right:72px;width:min(236px,calc(100% - 96px));border-radius:18px;padding:13px 14px;pointer-events:auto} .pn[hidden]{display:none} .pn h4{margin:0 0 9px;font-size:14px;display:flex;justify-content:space-between} .big{display:flex;align-items:center;gap:10px;font-size:28px;font-weight:700;margin-bottom:10px} .big small{font-size:13px;font-weight:500;opacity:.75} .big ha-icon{--mdc-icon-size:34px;color:#ffcf6b}
@@ -440,17 +442,23 @@
         <div class="pn gl" hidden></div>
         <div class="bot"><div class="tl gl sun" hidden><button class="play"><ha-icon icon="mdi:play"></ha-icon></button><input type="range" min="0" max="23.98" step="0.02"><b class="time"></b><button class="now">Nu</button></div>
           <div class="tl gl rad" hidden><button class="rplay"><ha-icon icon="mdi:pause"></ha-icon></button><input type="range" min="0" max="6" step="1"><b class="rtime"></b></div>
+          <div class="lv gl fl0" hidden><button data-f="ground">Stueetage</button><button data-f="base">Kælder</button></div>
           <div class="lv gl">${LEVELS.map(([k, n]) => `<button data-k="${k}">${n}</button>`).join("")}</div></div>
         <div class="at">Kort © Esri, Maxar · Huse og navne © OpenStreetMap · Radar: RainViewer</div>`;
-        this._wrap.appendChild(d); const $ = (q) => d.querySelector(q), mks = $(".mks"), U = V.ui = { d, mks, pn: $(".pn"), sun: $(".sun"), range: $(".sun input"), time: $(".time"), play: $(".play ha-icon"), rad: $(".rad"), rr: $(".rad input"), rtime: $(".rtime"), rp: $(".rplay ha-icon"), lv: [...d.querySelectorAll(".lv button")], sb: [...d.querySelectorAll(".sb button")] };
+        this._wrap.appendChild(d); const $ = (q) => d.querySelector(q), mks = $(".mks"), U = V.ui = { d, mks, pn: $(".pn"), sun: $(".sun"), range: $(".sun input"), time: $(".time"), play: $(".play ha-icon"), rad: $(".rad"), rr: $(".rad input"), rtime: $(".rtime"), rp: $(".rplay ha-icon"), lv: [...d.querySelectorAll(".lv button[data-k]")], fl: $(".fl0"), fb: [...d.querySelectorAll(".fl0 button")], sb: [...d.querySelectorAll(".sb button")] };
         const mk = (cls, h) => { const e = document.createElement("div"); e.className = "mk " + cls; e.innerHTML = h; mks.appendChild(e); return e; }; U.mk = mk;
         U.home = mk("home", "<i></i><b>Hjem</b>"); const pw = mk("pw", "<span></span>"); U.pwm = pw; U.pw = pw.firstChild; U.met = mk("el", `<i><ha-icon icon="mdi:meter-electric"></ha-icon></i><b>Måler</b>`); U.brd = mk("el un", `<i><ha-icon icon="mdi:lightning-bolt"></ha-icon></i><b>Gruppetavle</b>`);
         V.rings.forEach((R) => { R.el = mk("cam", `<button><ha-icon icon="mdi:cctv"></ha-icon></button><span></span>`); R.el.firstChild.onclick = () => this._moreInfo(R.it.entity); });
         U.lv.forEach((b) => (b.onclick = () => { const L = LEVELS.find((l) => l[0] === b.dataset.k); this._go(L[2] * (L[2] < 100 || L[0] === "land" ? V.A : 1), L[0] === "land" ? this._ll(56.05, 10.9) : null); }));
-        U.sb.forEach((b) => (b.onclick = () => this._layer(b.dataset.l)));
+        U.sb.forEach((b) => (b.onclick = () => this._layer(b.dataset.l))); U.sb.forEach((b) => b.classList.toggle("on", !!V.layers[b.dataset.l]));
+        U.fb.forEach((b) => { b.classList.toggle("on", (b.dataset.f === "base") === !!V.base); b.onclick = () => { if ((b.dataset.f === "base") === !!V.base) return; U.fb.forEach((x) => x.classList.toggle("on", x === b)); this._floor(b.dataset.f); }; });
         $(".play").onclick = () => { V.sim.play = !V.sim.play; this._simApply(); }; U.range.oninput = () => { V.sim.play = false; V.sim.h = +U.range.value; this._simApply(); };
         $(".now").onclick = () => { const n = this._homeNow(); V.sim.play = false; V.sim.h = n.getHours() + n.getMinutes() / 60; this._simApply(); };
         $(".rplay").onclick = () => { V.rplay = !V.rplay; }; U.rr.oninput = () => { V.rplay = false; V.ri = Math.min(+U.rr.value, V.rad.length - 1); };
+      }
+      _floor(plan, closed) {   // skift etage: det nye hus bygges bagved og overtager kameraet
+        const V = this._V, t = this._three; if (V.swap || !this._onFloor) return; V.swap = true; if (t.focus != null) { t.focus = null; this._roomBack(); }
+        this._onFloor(plan, { r: closed ? t.cam.r : 23 * V.A, theta: V.wtheta, phi: closed ? V.wphi : Math.min(V.wphi, 0.8), closed: !!closed, layers: { strom: V.layers.strom } });
       }
       _layer(k) {
         const V = this._V, L = V.layers, U = V.ui;
@@ -475,7 +483,7 @@
         if ((V.frame & 15) === 0) {
           const S = this._hass.states; V.per = V.per || new Map(); Object.keys(S).filter((k) => k.startsWith("person.") && S[k].attributes.latitude && S[k].state !== "home").forEach((k) => { if (!V.per.has(k)) { const a = S[k].attributes, e = U.mk("per", `<i>${a.entity_picture ? "" : esc((a.friendly_name || "?")[0])}</i>`); if (a.entity_picture) e.firstChild.style.backgroundImage = `url("${this._hass.hassUrl(a.entity_picture)}")`; V.per.set(k, e); } });
           const lv = !closed ? 0 : r < 150 ? 1 : r < 1300 ? 2 : r < 90000 ? 3 : 4; U.lv.forEach((b, i) => b.classList.toggle("on", i === lv));
-          U.sun.hidden = !(V.layers.sol && r < 420 && closed); const rad = r > 14000 && V.rad; U.rad.hidden = !rad; if (rad) { U.rr.max = V.rad.length - 1; U.rr.value = V.ri; U.rtime.textContent = hhmm(new Date(V.rad[V.ri].t * 1000 - this._homeOffset())); U.rp.setAttribute("icon", V.rplay ? "mdi:pause" : "mdi:play"); }
+          U.fl.hidden = closed || !this._onFloor; U.sun.hidden = !(V.layers.sol && r < 420 && closed); const rad = r > 14000 && V.rad; U.rad.hidden = !rad; if (rad) { U.rr.max = V.rad.length - 1; U.rr.value = V.ri; U.rtime.textContent = hhmm(new Date(V.rad[V.ri].t * 1000 - this._homeOffset())); U.rp.setAttribute("icon", V.rplay ? "mdi:pause" : "mdi:play"); }
         }
         if (V.towns && (V.frame & 1) === 0) {   // navne: de vigtigste først, og aldrig oven i hinanden
           const max = r > 900000 ? 1 : r > 330000 ? 2 : r > 90000 ? 3 : r > 45000 ? 4 : r > 14000 ? 5 : 6, used = [];
@@ -497,21 +505,28 @@
 
   /* kortet: henter huset fra dashboardet (så ikoner og møbler altid følger 3D-huset) og viser det i fuld skærm */
   class Kort extends HTMLElement {
-    setConfig(c) { this._c = { house_dashboard: null, plan_id: "ground", power: "sensor.watts_live_5005428_positive_active_power", price: "sensor.elpriser_inkl_afgifter", angle: 0, dx: 0, dy: 0, ...c }; this.setAttribute("data-noglas", ""); this.style.cssText = "display:block;position:relative;height:calc(100dvh - var(--header-height,56px) - env(safe-area-inset-top,0px));background:#05080f;overflow:hidden"; }
+    setConfig(c) { this._c = { house_dashboard: null, plan_id: "ground", base_id: "base", power: "sensor.watts_live_5005428_positive_active_power", price: "sensor.elpriser_inkl_afgifter", angle: 0, dx: 0, dy: 0, ...c }; this.setAttribute("data-noglas", ""); this.style.cssText = "display:block;position:relative;height:calc(100dvh - var(--header-height,56px) - env(safe-area-inset-top,0px));background:#05080f;overflow:hidden"; }
     set hass(h) { this._hass = h; if (this._h) this._h.hass = h; else this._start(); }
     getCardSize() { return 12; }
     async _start() {
       if (this._go) return; this._go = true;
       try {
         await customElements.whenDefined("husplan-card"); defineHouse(customElements.get("husplan-card"));
-        const lv = await this._hass.callWS({ type: "lovelace/config", url_path: this._c.house_dashboard || location.pathname.split("/")[1] }); let cfg = null;
-        const walk = (o) => { if (cfg || !o || typeof o !== "object") return; if (o.type === "custom:husplan-card" && o.scene && (o.plan_id || "") === this._c.plan_id) { cfg = o; return; } Object.values(o).forEach(walk); }; walk(lv);
-        if (!cfg) throw new Error("fandt ikke 3D-huset på dashboardet");
-        const z = this._hass.states["zone.home"].attributes, roof = { ...(cfg.saver_roof || cfg.roof) }; delete roof.auto_close;
-        const el = document.createElement("hjem-verden-hus"); el.setConfig({ ...cfg, roof, gnome: undefined, saver_roof: undefined, verden: { ...this._c, lat: z.latitude, lon: z.longitude } }); el.hass = this._hass; this._h = el; this.appendChild(el);
+        const lv = await this._hass.callWS({ type: "lovelace/config", url_path: this._c.house_dashboard || location.pathname.split("/")[1] }), P = this._plans = {};
+        const walk = (o) => { if (!o || typeof o !== "object") return; if (o.type === "custom:husplan-card" && o.scene) { if (!P[o.plan_id || ""]) P[o.plan_id || ""] = o; return; } Object.values(o).forEach(walk); }; walk(lv);
+        if (!P[this._c.plan_id]) throw new Error("fandt ikke 3D-huset på dashboardet");
+        this._make("ground");
       } catch (e) { this.innerHTML = `<div style="padding:24px;color:#fff">Kortet kunne ikke starte: ${esc(e.message)}</div>`; }
     }
   }
+  Kort.prototype._make = function (plan, start) {
+    const P = this._plans, main = P[this._c.plan_id], cfg = plan === "base" ? P[this._c.base_id] : main, z = this._hass.states["zone.home"].attributes, roof = { ...(main.saver_roof || main.roof) }; delete roof.auto_close; if (start && !start.closed) roof.start_closed = false;
+    const el = document.createElement("hjem-verden-hus"), old = this._h; el.style.cssText = "position:absolute;inset:0;z-index:0"; if (old) old.style.zIndex = 1;
+    el.setConfig({ ...cfg, roof, gnome: undefined, saver_roof: undefined, weather: main.weather, verden: { ...this._c, lat: z.latitude, lon: z.longitude, base: plan === "base", start } });
+    if (P[this._c.base_id]) el._onFloor = (p, s) => this._make(p, s);
+    el.hass = this._hass; this._h = el; this.appendChild(el);
+    if (old) { const t0 = Date.now(), iv = setInterval(() => { const V = el._V; if ((V && V.houses && Date.now() - t0 > 900) || Date.now() - t0 > 5000) { clearInterval(iv); old.remove(); } }, 150); }
+  };
   if (!customElements.get("hjem-verden-card")) customElements.define("hjem-verden-card", Kort);
   (window.customCards = window.customCards || []).push({ type: "hjem-verden-card", name: "Hjem · fra stuen til landkortet", description: "Zoom fra rummene ud til huset, vejen og hele landet" });
   console.info("hjem-verden " + VERSION);
