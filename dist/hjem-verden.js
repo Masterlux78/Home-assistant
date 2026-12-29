@@ -2,7 +2,7 @@
    Bygger videre på husplan-card (3D-huset med lamper, robot, porte og tv) og lægger satellitkort, nabohuse, skyer,
    regnradar, fly, strøm og kameraer omkring det. Kort: type: custom:hjem-verden-card */
 (() => {
-  const VERSION = "1.1.3", D2R = Math.PI / 180, CIRC = 40075016.686;
+  const VERSION = "1.2.0", D2R = Math.PI / 180, CIRC = 40075016.686;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, k) => a + (b - a) * k;
   const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
   const smoothLog = (a, b, v) => smooth(Math.log(a), Math.log(b), Math.log(v));
@@ -269,14 +269,21 @@
       /* ---------- strøm: en ledning fra vejen til huset med prikker, der løber efter forbruget ---------- */
       _flow() {
         const V = this._V, T = V.T, [W, D] = this._config.scene.size, X = (u) => W / 2 + u * V.sx, Z = (v) => D / 2 + v * V.sz, g = V.flow = new T.Group();
-        const cu = V.curve = new T.CatmullRomCurve3([new T.Vector3(X(-1.5), 0.3, Z(25.4)), new T.Vector3(X(-1.5), 6.5, Z(23)), new T.Vector3(X(-0.6), 7.4, Z(14)), new T.Vector3(X(-0.4), 6.2, Z(7)), new T.Vector3(X(-0.4), 3.4, Z(4.4))], false, "catmullrom", 0.35);
-        V.fm = new T.MeshBasicMaterial({ color: 0x5df2b8, transparent: true, opacity: 0.5, fog: false }); g.add(new T.Mesh(new T.TubeGeometry(cu, 80, 0.06, 6), V.fm));
-        V.fd = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, fog: false }); V.dots = Array.from({ length: 9 }, (_, i) => { const m = new T.Mesh(new T.SphereGeometry(0.2, 10, 8), V.fd); m.userData.p = i / 9; g.add(m); return m; });
+        // stikledning: [u,v] på grunden fra vejen til måleren, derfra ind gennem væggen til gruppetavlen (scenens x,y,z)
+        const F = this._config.verden.flow || { path: [[0, 26], [0, 4.6]], meter: [W / 2, 1.2, D + 0.4], board: [W / 2, 1.2, D / 2] };
+        const pts = F.path.map(([u, v]) => new T.Vector3(X(u), 0.22, Z(v))), M = new T.Vector3(...F.meter), B = new T.Vector3(...F.board); pts.push(new T.Vector3(M.x, 0.22, M.z), M);
+        const line = (P, rad) => { const c = new T.CurvePath(); let a = P[0]; for (let i = 1; i < P.length - 1; i++) { const p = P[i], q = P[i + 1], l = Math.min(rad, a.distanceTo(p) * 0.45, p.distanceTo(q) * 0.45), e = p.clone().lerp(a, l / a.distanceTo(p)), f = p.clone().lerp(q, l / p.distanceTo(q)); c.add(new T.LineCurve3(a, e)); c.add(new T.QuadraticBezierCurve3(e, p, f)); a = f; } c.add(new T.LineCurve3(a, P[P.length - 1])); return c; };
+        const cu = V.curve = line(pts, 1.4), ci = V.curveIn = line([M, new T.Vector3(B.x, M.y, M.z), B], 0.3); V.flowLen = [cu.getLength(), ci.getLength()]; V.meter = M; V.board = B;
+        V.xm = new T.MeshBasicMaterial({ color: 0x5df2b8, transparent: true, opacity: 0.55, fog: false, depthTest: false, depthWrite: false });   // inde i huset ses ledningen gennem taget
+        const inner = new T.Mesh(new T.TubeGeometry(ci, 60, 0.07, 6), V.xm); inner.renderOrder = 80; g.add(inner);
+        const ghost = new T.Mesh(new T.TubeGeometry(cu, 200, 0.06, 6), V.gm = V.xm.clone()); V.gm.opacity = 0.16; ghost.renderOrder = 79; g.add(ghost);
+        V.fm = new T.MeshBasicMaterial({ color: 0x5df2b8, transparent: true, opacity: 0.5, fog: false }); g.add(new T.Mesh(new T.TubeGeometry(cu, 200, 0.09, 6), V.fm));
+        V.fd = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, fog: false, depthTest: false }); V.dots = Array.from({ length: 16 }, (_, i) => { const m = new T.Mesh(new T.SphereGeometry(0.2, 10, 8), V.fd); m.userData.p = i / 16; m.renderOrder = 81; g.add(m); return m; });
         this._three.scene.add(g);
       }
       _tickFlow(dt, r) {
         const V = this._V, on = V.layers.strom && r > 29 * (V.A || 1) && r < 260 && this._three.env.rk > 0.6; V.flow.visible = on; if (!on) return;
-        const kw = V.kw || 0; V.dots.forEach((m) => { m.userData.p = (m.userData.p + dt * (0.05 + Math.min(kw, 8) * 0.07)) % 1; V.curve.getPointAt(m.userData.p, m.position); m.scale.setScalar(0.8 + 0.25 * Math.sin(V.tm * 5 + m.userData.p * 9)); });
+        const kw = V.kw || 0; V.dots.forEach((m) => { m.userData.p = (m.userData.p + dt * (1.2 + Math.min(kw, 8) * 1.7) / (V.flowLen[0] + V.flowLen[1])) % 1; const d = m.userData.p * (V.flowLen[0] + V.flowLen[1]); if (d < V.flowLen[0]) V.curve.getPointAt(d / V.flowLen[0], m.position); else V.curveIn.getPointAt(Math.min(1, (d - V.flowLen[0]) / V.flowLen[1]), m.position); m.scale.setScalar(0.8 + 0.25 * Math.sin(V.tm * 5 + m.userData.p * 9)); });
       }
 
       /* ---------- lys i vinduerne, når der er tændt i rummet ---------- */
@@ -394,7 +401,7 @@
       _slow() {
         const V = this._V, S = this._hass && this._hass.states; if (!V || !S || !V.ui) return; const o = this._config.verden, U = V.ui;
         const p = S[o.power], w = p ? parseFloat(p.state) : NaN; V.kw = isFinite(w) ? (p.attributes.unit_of_measurement === "kW" ? w : w / 1000) : 0;
-        const pr = S[o.price] ? parseFloat(S[o.price].state) : NaN; V.price = pr; const col = !isFinite(pr) || pr < 1.5 ? 0x5df2b8 : pr < 2.6 ? 0xffc64d : 0xff6b5a; V.fm.color.set(col); V.fd.color.set(col).lerp(new V.T.Color(1, 1, 1), 0.55); V.flowCol = "#" + col.toString(16).padStart(6, "0");
+        const pr = S[o.price] ? parseFloat(S[o.price].state) : NaN; V.price = pr; const col = !isFinite(pr) || pr < 1.5 ? 0x5df2b8 : pr < 2.6 ? 0xffc64d : 0xff6b5a; V.fm.color.set(col); V.xm.color.set(col); V.gm.color.set(col); V.fd.color.set(col).lerp(new V.T.Color(1, 1, 1), 0.55); V.flowCol = "#" + col.toString(16).padStart(6, "0");
         U.pw.innerHTML = `<b>${num(V.kw, 1)}</b> kW hus<small>${isFinite(pr) ? num(pr, 2) + " kr./kWh" : ""}</small>`; U.pw.style.setProperty("--c", V.flowCol);
         V.litRooms = new Set(); let lights = 0; this._items.forEach((it) => { if (it.entity.startsWith("light.") && S[it.entity] && S[it.entity].state === "on") { lights++; const [x, z] = this._toWorld(it); this._config.scene.floors.forEach((f, i) => { if (this._inPoly(x, z, f.pts)) V.litRooms.add(i); }); } }); V.lights = lights;
         const KIND = [["person", "Person", "mdi:walk"], ["vehicle", "Bil", "mdi:car"], ["animal", "Dyr", "mdi:paw"]];
@@ -422,7 +429,7 @@
           .cm{display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:9px 10px!important;border-radius:11px;background:rgba(255,181,46,.13)!important;margin-top:6px} .cm small{margin-left:auto;opacity:.7}
           .mk{position:absolute;left:0;top:0;will-change:transform;white-space:nowrap;display:none} .tx{font-size:12px;font-weight:600;text-shadow:0 1px 3px #000,0 0 9px rgba(0,0,0,.85)} .t1{font-size:15px} .t2{font-size:13.5px} .t5,.t6{font-size:11.5px;opacity:.88}
           .home i{position:absolute;width:14px;height:14px;margin:-7px;border-radius:50%;background:#ffb52e;border:2px solid #fff;box-shadow:0 0 0 0 rgba(255,181,46,.7);animation:pu 2.2s infinite} .home b{position:absolute;transform:translate(-50%,-30px);text-shadow:0 1px 5px #000;font-size:14px;color:#ffd27a} @keyframes pu{70%{box-shadow:0 0 0 20px rgba(255,181,46,0)}100%{box-shadow:0 0 0 0 rgba(255,181,46,0)}}
-          .pw span{position:absolute;transform:translate(10px,-50%);border-left:3px solid var(--c,#5df2b8);padding-left:8px;text-shadow:0 1px 5px #000,0 0 14px #000;font-size:14px} .pw.fl span{transform:translate(calc(-100% - 10px),-50%);border-left:0;border-right:3px solid var(--c,#5df2b8);padding:0 8px 0 0;text-align:right} .cam.fl span{left:auto;right:24px} .pw b{font-size:21px} .pw small{display:block;opacity:.85;font-size:12px}
+          .pw span{position:absolute;transform:translate(10px,-50%);border-left:3px solid var(--c,#5df2b8);padding-left:8px;text-shadow:0 1px 5px #000,0 0 14px #000;font-size:14px} .pw.fl span{transform:translate(calc(-100% - 10px),-50%);border-left:0;border-right:3px solid var(--c,#5df2b8);padding:0 8px 0 0;text-align:right} .cam.fl span{left:auto;right:24px} .el i{position:absolute;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:8px;background:rgba(12,18,28,.85);border:1.5px solid #5df2b8;color:#5df2b8;display:grid;place-items:center;--mdc-icon-size:16px} .el b{position:absolute;transform:translate(-50%,-32px);font-size:11.5px;text-shadow:0 1px 3px #000,0 0 8px #000} .pw b{font-size:21px} .pw small{display:block;opacity:.85;font-size:12px}
           .cam button{position:absolute;transform:translate(-50%,-50%);width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:rgba(12,18,28,.8);border:2px solid #ffa62b;color:#ffc46b;--mdc-icon-size:19px} .cam span{position:absolute;left:24px;top:-15px;padding:6px 11px;border-radius:10px;background:rgba(12,18,28,.85);display:flex;gap:7px;align-items:center;--mdc-icon-size:18px;font-weight:600} .cam span:empty{display:none} .cam span small{opacity:.7;font-weight:500} .cam span ha-icon{color:#ffa62b}
           .fly span{position:absolute;left:13px;top:-8px;font-size:11px;font-weight:600;text-shadow:0 1px 3px #000,0 0 8px #000;color:#ffe9b0} .per i{position:absolute;transform:translate(-50%,-50%);width:34px;height:34px;border-radius:50%;border:2px solid #7dffcf;background:#123 center/cover;display:grid;place-items:center;font-style:normal;font-weight:700}
           .at{position:absolute;left:8px;bottom:3px;font-size:9px;opacity:.5;text-shadow:0 1px 2px #000}
@@ -437,7 +444,7 @@
         <div class="at">Kort © Esri, Maxar · Huse og navne © OpenStreetMap · Radar: RainViewer</div>`;
         this._wrap.appendChild(d); const $ = (q) => d.querySelector(q), mks = $(".mks"), U = V.ui = { d, mks, pn: $(".pn"), sun: $(".sun"), range: $(".sun input"), time: $(".time"), play: $(".play ha-icon"), rad: $(".rad"), rr: $(".rad input"), rtime: $(".rtime"), rp: $(".rplay ha-icon"), lv: [...d.querySelectorAll(".lv button")], sb: [...d.querySelectorAll(".sb button")] };
         const mk = (cls, h) => { const e = document.createElement("div"); e.className = "mk " + cls; e.innerHTML = h; mks.appendChild(e); return e; }; U.mk = mk;
-        U.home = mk("home", "<i></i><b>Hjem</b>"); const pw = mk("pw", "<span></span>"); U.pwm = pw; U.pw = pw.firstChild;
+        U.home = mk("home", "<i></i><b>Hjem</b>"); const pw = mk("pw", "<span></span>"); U.pwm = pw; U.pw = pw.firstChild; U.met = mk("el", `<i><ha-icon icon="mdi:meter-electric"></ha-icon></i><b>Måler</b>`); U.brd = mk("el", `<i><ha-icon icon="mdi:lightning-bolt"></ha-icon></i><b>Gruppetavle</b>`);
         V.rings.forEach((R) => { R.el = mk("cam", `<button><ha-icon icon="mdi:cctv"></ha-icon></button><span></span>`); R.el.firstChild.onclick = () => this._moreInfo(R.it.entity); });
         U.lv.forEach((b) => (b.onclick = () => { const L = LEVELS.find((l) => l[0] === b.dataset.k); this._go(L[2] * (L[2] < 100 || L[0] === "land" ? V.A : 1), L[0] === "land" ? this._ll(56.05, 10.9) : null); }));
         U.sb.forEach((b) => (b.onclick = () => this._layer(b.dataset.l)));
@@ -462,7 +469,7 @@
       _overlay() {
         const V = this._V, U = V.ui, t = this._three; if (!U) return; const T = V.T, r = t.cam.r, w = this._wrap.clientWidth, h = this._wrap.clientHeight, v = V.v || (V.v = new T.Vector3()), closed = t.env.rk > 0.5, [W, D] = this._config.scene.size;
         const at = (el, x, y, z, on) => { if (on) { v.set(x, y, z).project(t.camera); on = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1; } if (!on) { if (el._o) { el.style.display = "none"; el._o = false; } return; } if (!el._o) { el.style.display = "block"; el._o = true; } const px = (v.x + 1) / 2 * w; if (el._fl !== (px > w - 150)) { el._fl = px > w - 150; el.classList.toggle("fl", el._fl); } el.style.transform = `translate(${((v.x + 1) / 2 * w).toFixed(1)}px,${((1 - v.y) / 2 * h).toFixed(1)}px)`; };
-        at(U.home, W / 2, 0, D / 2, r > 900); const c = V.curve.getPointAt(0.45); at(U.pwm, c.x, c.y, c.z, V.flow.visible);
+        at(U.home, W / 2, 0, D / 2, r > 900); const c = V.lp || (V.lp = V.curve.getPointAt(0.42)); at(U.pwm, c.x, c.y, c.z, V.flow.visible); const el = V.flow.visible && r < 190; at(U.met, V.meter.x, V.meter.y, V.meter.z, el); at(U.brd, V.board.x, V.board.y, V.board.z, el);
         V.rings.forEach((R) => { const on = closed && r < 420 && (V.layers.kamera || !!R.hot); at(R.el, R.x, 1.2, R.z, on); if (on) { const s = R.seen, x = s ? `<ha-icon icon="${s.ic}"></ha-icon>${s.n} <small>${hhmm(new Date(s.at))}</small>` : ""; if (R._x !== x) { R._x = x; R.el.lastChild.innerHTML = x; } } });
         const p3 = V.v3 || (V.v3 = new T.Vector3()); V.planes.forEach((p) => { if (!p.m) return; if (!p.el) p.el = U.mk("fly", `<span>${esc((p.a.flight || p.a.r || "").trim())}</span>`); p.m.getWorldPosition(p3); at(p.el, p3.x, p3.y, p3.z, p.m.visible && r < (V.planes.size < 30 ? 9e5 : 160000)); });
         if ((V.frame & 15) === 0) {
