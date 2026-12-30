@@ -2,7 +2,7 @@
    Bygger videre på husplan-card (3D-huset med lamper, robot, porte og tv) og lægger satellitkort, nabohuse, skyer,
    regnradar, fly, strøm og kameraer omkring det. Kort: type: custom:hjem-verden-card */
 (() => {
-  const VERSION = "1.4.2", D2R = Math.PI / 180, CIRC = 40075016.686;
+  const VERSION = "1.4.3", D2R = Math.PI / 180, CIRC = 40075016.686;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, k) => a + (b - a) * k;
   const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
   const smoothLog = (a, b, v) => smooth(Math.log(a), Math.log(b), Math.log(v));
@@ -474,9 +474,13 @@
         const pr = S[o.price] ? parseFloat(S[o.price].state) : NaN; V.price = pr; const col = !isFinite(pr) || pr < 1.5 ? 0x5df2b8 : pr < 2.6 ? 0xffc64d : 0xff6b5a; V.fm.color.set(col); V.xm.color.set(col); V.gm.color.set(col); V.fd.color.set(col).lerp(new V.T.Color(1, 1, 1), 0.55); V.flowCol = "#" + col.toString(16).padStart(6, "0");
         U.pw.innerHTML = `<b>${num(V.kw, 1)}</b> kW hus<small>${isFinite(pr) ? num(pr, 2) + " kr./kWh" : ""}</small>`; U.pw.style.setProperty("--c", V.flowCol); U.met.lastChild.textContent = `Måler ${num(V.kw, 1)} kW`;
         V.litRooms = new Set(); let lights = 0; this._items.forEach((it) => { if (it.entity.startsWith("light.") && S[it.entity] && S[it.entity].state === "on") { lights++; const [x, z] = this._toWorld(it); this._config.scene.floors.forEach((f, i) => { if (this._inPoly(x, z, f.pts)) V.litRooms.add(i); }); } }); V.lights = lights;
+        if (!V.set1) {   // kun rigtige meldinger tæller; en genstart sætter også sensorerne til "off"
+          V.set1 = {}; const ids = V.rings.flatMap((R) => ["person", "vehicle", "animal"].map((k) => `binary_sensor.${R.base}_${k}`)).filter((k) => S[k]);
+          if (ids.length) this._hass.callWS({ type: "history/history_during_period", start_time: new Date(Date.now() - 3e5).toISOString(), entity_ids: ids, minimal_response: true, no_attributes: true }).then((H) => Object.entries(H).forEach(([k, l]) => { const x = l.filter((q) => q.s === "on").at(-1); if (x) V.set1[k] = Math.max(V.set1[k] || 0, x.lu * 1000); })).catch(() => {});
+        }
         const KIND = [["person", "Person", "mdi:walk"], ["vehicle", "Bil", "mdi:car"], ["animal", "Dyr", "mdi:paw"]];
         V.rings.forEach((R) => {   // hvad kameraet ser lige nu, eller har set de sidste 5 minutter
-          let best = null; KIND.forEach(([k, n, ic]) => { if (R.base === "carport" && k === "vehicle") return; const s = S[`binary_sensor.${R.base}_${k}`]; if (!s) return; const at = Date.parse(s.last_changed), on = s.state === "on"; if (on || (s.state === "off" && Date.now() - at < 3e5)) if (!best || on > best.on || at > best.at) best = { n, ic, on, at }; });
+          let best = null; KIND.forEach(([k, n, ic]) => { if (R.base === "carport" && k === "vehicle") return; const s = S[`binary_sensor.${R.base}_${k}`]; if (!s) return; const on = s.state === "on"; if (on) V.set1[s.entity_id] = Date.now(); const at = on ? Date.parse(s.last_changed) : V.set1[s.entity_id] || 0; if (on || Date.now() - at < 3e5) if (!best || on > best.on || at > best.at) best = { n, ic, on, at }; });
           R.hot = best && best.on ? best : null; R.seen = best;
         });
         this._carWatch(); this._planeData(); if (Date.now() - V.radT > 6e5) { V.radT = Date.now(); this._radar().catch(() => {}); }
