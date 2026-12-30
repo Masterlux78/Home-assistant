@@ -2,7 +2,7 @@
    Bygger videre på husplan-card (3D-huset med lamper, robot, porte og tv) og lægger satellitkort, nabohuse, skyer,
    regnradar, fly, strøm og kameraer omkring det. Kort: type: custom:hjem-verden-card */
 (() => {
-  const VERSION = "1.4.0", D2R = Math.PI / 180, CIRC = 40075016.686;
+  const VERSION = "1.4.1", D2R = Math.PI / 180, CIRC = 40075016.686;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, k) => a + (b - a) * k;
   const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
   const smoothLog = (a, b, v) => smooth(Math.log(a), Math.log(b), Math.log(v));
@@ -133,7 +133,7 @@
         if (t.anim) { V.wr = cam.r; if (!t.anim.own) { V.wphi = cam.phi; V.wtheta = cam.theta; } }
         else {
           cam.r = Math.exp(lerp(Math.log(cam.r), Math.log(V.wr), 1 - Math.exp(-dt * 9)));
-          if (cam.r < 1500 && t.focus == null) { const k = 1 - Math.exp(-dt * 5); t.cx += (W / 2 - t.cx) * k; t.cz += (D / 2 - t.cz) * k; }
+          if (cam.r < 1500 && t.focus == null) { const k = 1 - Math.exp(-dt * 5); const m = V.cs && V.cs.tur && V.cs.tur.foelg ? V.car.position : null; t.cx += ((m ? clamp(m.x, W / 2 - 4, W / 2 + 14) : W / 2) - t.cx) * k; t.cz += ((m ? m.z - 1 : D / 2) - t.cz) * k; }
         }
         const r = cam.r, far = smoothLog(1200, 14000, r);
         cam.phi = lerp(V.wphi, Math.min(V.wphi, 0.18), far);
@@ -255,7 +255,7 @@
       /* ---------- bilen: holder i carporten, kører ud på vejen og bakker ind igen ---------- */
       _car() {
         const V = this._V, T = V.T, [W, D] = this._config.scene.size, g = new T.Group(), P = (x, y) => new T.Vector2(x, y);
-        const M = (o) => new T.MeshStandardMaterial(o), lak = M({ color: 0x14161b, roughness: 0.28, metalness: 0.55 }), rude = M({ color: 0x2b3642, roughness: 0.12, metalness: 0.5 }), sort = M({ color: 0x0b0b0c, roughness: 0.9 }), faelg = M({ color: 0xa9adb3, roughness: 0.35, metalness: 0.7 });
+        const M = (o) => new T.MeshStandardMaterial(o), lak = M({ color: 0x2a2e36, roughness: 0.3, metalness: 0.05, emissive: 0x0b0d11 }), rude = M({ color: 0x6d8296, roughness: 0.1, metalness: 0.05, emissive: 0x10161c }), sort = M({ color: 0x0b0b0c, roughness: 0.9 }), faelg = M({ color: 0xc4c8ce, roughness: 0.4 });
         const pro = (pts, w, m) => { const q = new T.ExtrudeGeometry(new T.Shape(pts), { depth: w - 0.12, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 3 }); q.translate(0, 0, -(w - 0.12) / 2); q.rotateY(-Math.PI / 2); const k = new T.Mesh(q, m); k.castShadow = k.receiveShadow = true; g.add(k); return k; };
         pro([P(-2.1, 0.36), P(-2.16, 0.78), P(-2.08, 1.02), P(1.05, 1.02), P(1.85, 0.9), P(2.1, 0.74), P(2.12, 0.36)], 1.84, lak);
         pro([P(-2.0, 1.02), P(-1.72, 1.46), P(-1.45, 1.52), P(0.15, 1.52), P(1.0, 1.02)], 1.5, rude);
@@ -279,8 +279,9 @@
         const V = this._V, c = V.cs, near = r < 500; let bak = false, on = false, br = false;
         if (c.tur) {
           const t = V.tm - c.tur.t0; on = true;
-          if (c.tur.k === "ud") { const n = 9; if (t < 1) { this._carPut("ud", 0); br = true; } else { const x = Math.min(1, (t - 1) / n); this._carPut("ud", x * x * (1.6 - 0.6 * x)); } if (t > n + 1) { c.tur = null; } }
-          else { if (t < 4.5) { const x = t / 4.5; this._carPut("forbi", 1 - (1 - x) ** 2); br = x > 0.6; } else if (t < 5.2) { this._carPut("bak", 0, true); bak = true; } else { const x = Math.min(1, (t - 5.2) / 7); bak = true; this._carPut("bak", smooth(0, 1, x), true); br = x > 0.85; if (x >= 1 && t > 13) c.tur = null; } }
+          if (c.tur.k === "ud") { const n = 9; if (t < 1) { this._carPut("ud", 0); br = t > 0; } else { const x = Math.min(1, (t - 1) / n); this._carPut("ud", x * x * (1.6 - 0.6 * x)); } if (t > n + 1) { c.tur = null; } }
+          else { if (t < 4.5) { const x = clamp(t / 4.5, 0, 1); this._carPut("forbi", 1 - (1 - x) ** 2); br = x > 0.6; } else if (t < 5.2) { this._carPut("bak", 0, true); bak = true; } else { const x = Math.min(1, (t - 5.2) / 7); bak = true; this._carPut("bak", smooth(0, 1, x), true); br = x > 0.85; if (x >= 1 && t > 13) c.tur = null; } }
+          if (!c.tur && c.foer) { const f = c.foer; c.foer = null; c.tilb = setTimeout(() => { if (!V.dead && !c.tur) { V.wr = f.r; V.wtheta = f.theta; V.wphi = f.phi; } }, 1500); }
           if (!c.tur && c.efter) { const f = c.efter; c.efter = null; f(); }
         } else if (c.hjemme) this._carPut("ud", 0);
         V.car.visible = near && (!!c.tur || c.hjemme); if (!V.car.visible) return;
@@ -296,8 +297,10 @@
       }
       _carShow(k, ts) {   // kør turen i 3D og vis filmen fra kameraet ved siden af
         const V = this._V, c = V.cs, s = this._hass.states[this._config.verden.car_sensor || "binary_sensor.bil_i_carporten"]; if (V.base) return;
-        if (this._roofShut() === false || this._three.cam.r > 170 || this._three.cam.r < 30) this._go(64 * V.A);
-        c.hjemme = true; c.tur = { k, t0: V.tm + 0.6 }; if (k === "ud") c.efter = () => { c.hjemme = false; setTimeout(() => { c.hjemme = !s || s.state !== "off"; }, 4000); }; this._carPop(k, ts);
+        const t = this._three; if (t.focus != null) this._focusRoom(-1); t.anim = null; t.focus = null;
+        if (!c.foer) c.foer = { r: this._roofShut() && t.cam.r < 400 ? V.wr : 64 * V.A, theta: V.wtheta, phi: V.wphi };
+        V.wr = 36 * V.A; V.wtheta = 0.42; V.wphi = 0.98; clearTimeout(c.tilb);
+        c.hjemme = true; c.tur = { k, t0: V.tm + 1.2, foelg: true }; if (k === "ud") c.efter = () => { c.hjemme = false; setTimeout(() => { c.hjemme = !s || s.state !== "off"; }, 4000); }; this._carPop(k, ts);
       }
       _carPop(k, ts) {
         const U = this._V.ui, d = ts ? new Date(ts - this._homeOffset()) : null, n = this._homeNow(), dag = d && d.toDateString() !== n.toDateString() ? ` ${d.getDate()}/${d.getMonth() + 1}` : "";
@@ -348,7 +351,7 @@
         this._three.scene.add(g);
       }
       _tickFlow(dt, r) {
-        const V = this._V, rk = this._three.env.rk, on = V.layers.strom && ((r > 29 * (V.A || 1) && r < 260 && rk > 0.6) || (V.base && rk < 0.4)); V.flow.visible = on; if (!on) return;
+        const V = this._V, rk = this._three.env.rk, on = V.layers.strom && !(V.cs && V.cs.tur) && ((r > 29 * (V.A || 1) && r < 260 && rk > 0.6) || (V.base && rk < 0.4)); V.flow.visible = on; if (!on) return;
         const kw = V.kw || 0; V.dots.forEach((m) => { m.userData.p = (m.userData.p + dt * (1.2 + Math.min(kw, 8) * 1.7) / (V.flowLen[0] + V.flowLen[1])) % 1; const d = m.userData.p * (V.flowLen[0] + V.flowLen[1]); if (d < V.flowLen[0]) V.curve.getPointAt(d / V.flowLen[0], m.position); else V.curveIn.getPointAt(Math.min(1, (d - V.flowLen[0]) / V.flowLen[1]), m.position); m.scale.setScalar(0.8 + 0.25 * Math.sin(V.tm * 5 + m.userData.p * 9)); });
       }
 
