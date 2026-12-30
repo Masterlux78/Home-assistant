@@ -2,7 +2,7 @@
    Bygger videre på husplan-card (3D-huset med lamper, robot, porte og tv) og lægger satellitkort, nabohuse, skyer,
    regnradar, fly, strøm og kameraer omkring det. Kort: type: custom:hjem-verden-card */
 (() => {
-  const VERSION = "1.4.3", D2R = Math.PI / 180, CIRC = 40075016.686;
+  const VERSION = "1.4.4", D2R = Math.PI / 180, CIRC = 40075016.686;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, k) => a + (b - a) * k;
   const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
   const smoothLog = (a, b, v) => smooth(Math.log(a), Math.log(b), Math.log(v));
@@ -257,12 +257,17 @@
         const V = this._V, T = V.T, [W, D] = this._config.scene.size, g = new T.Group(), P = (x, y) => new T.Vector2(x, y);
         const M = (o) => new T.MeshStandardMaterial(o), lak = M({ color: 0x2a2e36, roughness: 0.3, metalness: 0.05, emissive: 0x0b0d11 }), rude = M({ color: 0x6d8296, roughness: 0.1, metalness: 0.05, emissive: 0x10161c }), sort = M({ color: 0x0b0b0c, roughness: 0.9 }), faelg = M({ color: 0xc4c8ce, roughness: 0.4 });
         const pro = (pts, w, m) => { const q = new T.ExtrudeGeometry(new T.Shape(pts), { depth: w - 0.12, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 3 }); q.translate(0, 0, -(w - 0.12) / 2); q.rotateY(-Math.PI / 2); const k = new T.Mesh(q, m); k.castShadow = k.receiveShadow = true; g.add(k); return k; };
-        pro([P(-2.1, 0.36), P(-2.16, 0.78), P(-2.08, 1.02), P(1.05, 1.02), P(1.85, 0.9), P(2.1, 0.74), P(2.12, 0.36)], 1.84, lak);
-        pro([P(-2.0, 1.02), P(-1.72, 1.46), P(-1.45, 1.52), P(0.15, 1.52), P(1.0, 1.02)], 1.5, rude);
-        pro([P(-1.78, 1.5), P(-1.5, 1.6), P(-0.2, 1.62), P(0.2, 1.54), P(0.1, 1.5)], 1.42, lak);
-        V.wheels = []; [[-0.86, 1.35], [0.86, 1.35], [-0.86, -1.3], [0.86, -1.3]].forEach(([x, z]) => { const h = new T.Group(); h.position.set(x, 0.35, z); const a = new T.Mesh(new T.CylinderGeometry(0.35, 0.35, 0.24, 22).rotateZ(Math.PI / 2), sort), b = new T.Mesh(new T.CylinderGeometry(0.2, 0.2, 0.26, 5).rotateZ(Math.PI / 2), faelg); a.castShadow = true; h.add(a, b); g.add(h); V.wheels.push(h); });
+        // mål i meter fra databladet: 4,355 lang, 1,805 bred, 1,545 høj, 2,70 mellem hjulene, 0,16 fri af jorden
+        const boks = (m, w, h, l, x, y, z) => { const k = new T.Mesh(new T.BoxGeometry(w, h, l), m); k.position.set(x, y, z); k.castShadow = true; g.add(k); return k; };
+        const plast = M({ color: 0x17181a, roughness: 0.85 }), krom = M({ color: 0xc9ced4, roughness: 0.3 });
+        pro([P(-2.0, 0.24), P(-2.1, 0.42), P(-2.12, 0.78), P(-2.02, 0.98), P(-1.2, 1.0), P(0.95, 0.99), P(1.45, 0.93), P(1.85, 0.83), P(2.08, 0.68), P(2.12, 0.45), P(2.02, 0.24)], 1.76, lak);
+        pro([P(-1.98, 0.99), P(-1.72, 1.36), P(-1.42, 1.44), P(-0.5, 1.46), P(0.08, 1.42), P(0.98, 0.98)], 1.46, rude);
+        pro([P(-1.86, 1.42), P(-1.6, 1.47), P(-0.55, 1.49), P(0.1, 1.45), P(-0.1, 1.41), P(-1.6, 1.4)], 1.36, lak);
+        boks(plast, 1.8, 0.13, 2.0, 0, 0.27, -0.04);
+        [-1, 1].forEach((q) => { boks(krom, 0.04, 0.035, 1.75, q * 0.62, 1.545, -0.75); boks(lak, 0.2, 0.13, 0.12, q * 0.95, 1.04, 0.72); boks(plast, 0.02, 0.4, 0.07, q * 0.775, 1.2, -0.38); boks(plast, 0.02, 0.012, 1.9, q * 0.9, 0.72, -0.05); });
+        V.wheels = []; [[-0.8, 1.31], [0.8, 1.31], [-0.8, -1.39], [0.8, -1.39]].forEach(([x, z]) => { const ark = new T.Mesh(new T.CylinderGeometry(0.4, 0.4, 0.03, 26).rotateZ(Math.PI / 2), plast); ark.position.set(Math.sign(x) * 0.892, 0.36, z); g.add(ark); const h = new T.Group(); h.position.set(x, 0.327, z); const a = new T.Mesh(new T.CylinderGeometry(0.327, 0.327, 0.23, 24).rotateZ(Math.PI / 2), sort), b = new T.Mesh(new T.CylinderGeometry(0.205, 0.205, 0.25, 5).rotateZ(Math.PI / 2), faelg); a.castShadow = true; h.add(a, b); g.add(h); V.wheels.push(h); });
         const lys = (x, y, z, w, h, c) => { const m = new T.Mesh(new T.BoxGeometry(w, h, 0.05), new T.MeshBasicMaterial({ color: c, transparent: true })); m.position.set(x, y, z); g.add(m); return m; };
-        V.carL = { for: [lys(-0.62, 0.8, 2.13, 0.42, 0.13, 0xfff6dc), lys(0.62, 0.8, 2.13, 0.42, 0.13, 0xfff6dc)], bag: [lys(-0.64, 0.86, -2.2, 0.4, 0.15, 0xff2a1c), lys(0.64, 0.86, -2.2, 0.4, 0.15, 0xff2a1c)], bak: [lys(-0.4, 0.62, -2.2, 0.16, 0.09, 0xffffff), lys(0.4, 0.62, -2.2, 0.16, 0.09, 0xffffff)] };
+        V.carL = { for: [lys(-0.64, 0.74, 2.13, 0.38, 0.11, 0xfff6dc), lys(0.64, 0.74, 2.13, 0.38, 0.11, 0xfff6dc)], bag: [lys(-0.66, 0.84, -2.17, 0.36, 0.15, 0xff2a1c), lys(0.66, 0.84, -2.17, 0.36, 0.15, 0xff2a1c)], bak: [lys(-0.42, 0.6, -2.18, 0.16, 0.08, 0xffffff), lys(0.42, 0.6, -2.18, 0.16, 0.08, 0xffffff)] };
         const cv = document.createElement("canvas"); cv.width = 64; cv.height = 128; const q = cv.getContext("2d"), gr = q.createLinearGradient(0, 128, 0, 0); gr.addColorStop(0, "rgba(255,240,200,.75)"); gr.addColorStop(1, "rgba(255,240,200,0)"); q.fillStyle = gr; q.beginPath(); q.moveTo(22, 128); q.lineTo(42, 128); q.lineTo(64, 0); q.lineTo(0, 0); q.fill();
         V.beam = new T.Mesh(new T.PlaneGeometry(5, 9).rotateX(-Math.PI / 2).rotateY(Math.PI), new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv), transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false })); V.beam.position.set(0, 0.08, 6.6); g.add(V.beam);
         const sk = new T.Mesh(new T.PlaneGeometry(2.1, 4.6).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.35, depthWrite: false })); sk.position.y = 0.02; g.add(sk);
@@ -273,7 +278,7 @@
       }
       _carPut(k, u, bak) {
         const V = this._V, C = V.cw[k], e = clamp(u, 0, 1), p = C.getPointAt(e), t = C.getTangentAt(e); V.car.position.set(p.x, 0, p.z); V.car.rotation.y = Math.atan2(t.x, t.z) + (bak ? Math.PI : 0);
-        const d = e * C.getLength() * (bak ? -1 : 1); V.wheels.forEach((w) => { w.rotation.x = d / 0.37; });
+        const d = e * C.getLength() * (bak ? -1 : 1); V.wheels.forEach((w) => { w.rotation.x = d / 0.347; });
       }
       _tickCar(r, day) {
         const V = this._V, c = V.cs, near = r < 500; let bak = false, on = false, br = false;
