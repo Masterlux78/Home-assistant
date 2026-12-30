@@ -1,0 +1,9 @@
+saet:
+  name: Ret bilens plads
+  description: Fortæl, om bilen holder i carporten lige nu. Billedet bruges til at lære af.
+  fields:
+    hjemme:
+      name: Bilen er hjemme
+      required: true
+      selector:
+        boolean:

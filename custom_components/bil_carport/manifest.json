@@ -1,0 +1,10 @@
+{
+  "domain": "bil_carport",
+  "name": "Bil i carporten",
+  "version": "1.0.0",
+  "documentation": "https://github.com/Masterlux78/Home-assistant",
+  "after_dependencies": ["reolink"],
+  "codeowners": [],
+  "iot_class": "local_polling",
+  "requirements": []
+}

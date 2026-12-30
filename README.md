@@ -216,3 +216,7 @@ entity: sensor.skraafoto
 ## Hjem verden (`dist/hjem-verden.js`)
 
 `custom:hjem-verden-card` – ét billede, hvor man kniber fra rummene ud til huset, vejen, byen og hele landet. Bygger videre på `husplan-card` og læser huset fra dashboardet. Satellitkort, nabohuse, skyer, regnradar, fly, strøm, kameraer og en solkurve med skygger. Placeringen læses fra `zone.home`; `angle`, `dx` og `dy` retter huset ind på kortet, og `sat: [øst, syd]` retter satellitbilledet (meter).
+
+### Bil i carporten (`custom_components/bil_carport`)
+
+Ser hvert halve minut på et Reolink-kamera (hvert andet sekund, mens der er bevægelse) og melder `binary_sensor.bil_i_carporten` med `sidst_ud` og `sidst_ind`. Billederne bliver i Home Assistant. Hjem verden kører turen i 3D og viser filmen fra kameraets egne optagelser. `bil_carport.saet` retter den, hvis den tager fejl.

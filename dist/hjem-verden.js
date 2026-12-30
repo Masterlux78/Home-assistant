@@ -2,7 +2,7 @@
    Bygger videre på husplan-card (3D-huset med lamper, robot, porte og tv) og lægger satellitkort, nabohuse, skyer,
    regnradar, fly, strøm og kameraer omkring det. Kort: type: custom:hjem-verden-card */
 (() => {
-  const VERSION = "1.3.0", D2R = Math.PI / 180, CIRC = 40075016.686;
+  const VERSION = "1.4.0", D2R = Math.PI / 180, CIRC = 40075016.686;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, k) => a + (b - a) * k;
   const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
   const smoothLog = (a, b, v) => smooth(Math.log(a), Math.log(b), Math.log(v));
@@ -109,7 +109,7 @@
         Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: -80, far: 140 }); sun.shadow.camera.updateProjectionMatrix();
         V.sat = new Tiles(V, { url: URL_SAT, levels: [[0, 3], [1, 3], [3, 2], [5, 2]], min: 2 });
         V.so = o.sat || [0, 0]; V.sat.g.position.set(-V.so[0], 0, -V.so[1]);   // satellitbilledet kan ligge nogle meter skævt
-        this._clouds(); this._flow(); this._windows(); this._rings(); this._emitters(); this._sunArc();
+        this._clouds(); this._car(); this._flow(); this._windows(); this._rings(); this._emitters(); this._sunArc();
         this._neighbours().catch(() => {}); this._towns().catch(() => {}); this._radar().catch(() => {});
         this._ui(); V.iv = setInterval(() => this._slow(), 2000); V.radT = Date.now();
         const loop = (now) => {
@@ -155,7 +155,7 @@
         }
         if (V.houses) V.houses.visible = r < 2500;
         const sm = t.renderer.shadowMap; sm.autoUpdate = false; if (r < 600 && (V.frame % 6 === 0 || (e.rk !== e.rtarget) || (V.sim && V.sim.play))) sm.needsUpdate = true;
-        this._tickClouds(dt, r, day); this._tickFlow(dt, r); this._tickFx(dt, r, day); this._tickRadar(dt, r); this._tickPlanes(r);
+        this._tickClouds(dt, r, day); this._tickCar(r, day); this._tickFlow(dt, r); this._tickFx(dt, r, day); this._tickRadar(dt, r); this._tickPlanes(r);
         if (V.sim && V.sim.play) { V.sim.h = (V.sim.h + dt * 1.6) % 24; this._simApply(); }
       }
 
@@ -252,6 +252,70 @@
         if (V.dead) return; const has = new Set(V.towns.map((b) => b.n)); V.towns = V.towns.concat(L.filter((b) => !has.has(b.n))).sort((a, b) => a.k - b.k);
       }
 
+      /* ---------- bilen: holder i carporten, kører ud på vejen og bakker ind igen ---------- */
+      _car() {
+        const V = this._V, T = V.T, [W, D] = this._config.scene.size, g = new T.Group(), P = (x, y) => new T.Vector2(x, y);
+        const M = (o) => new T.MeshStandardMaterial(o), lak = M({ color: 0x14161b, roughness: 0.28, metalness: 0.55 }), rude = M({ color: 0x2b3642, roughness: 0.12, metalness: 0.5 }), sort = M({ color: 0x0b0b0c, roughness: 0.9 }), faelg = M({ color: 0xa9adb3, roughness: 0.35, metalness: 0.7 });
+        const pro = (pts, w, m) => { const q = new T.ExtrudeGeometry(new T.Shape(pts), { depth: w - 0.12, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 3 }); q.translate(0, 0, -(w - 0.12) / 2); q.rotateY(-Math.PI / 2); const k = new T.Mesh(q, m); k.castShadow = k.receiveShadow = true; g.add(k); return k; };
+        pro([P(-2.1, 0.36), P(-2.16, 0.78), P(-2.08, 1.02), P(1.05, 1.02), P(1.85, 0.9), P(2.1, 0.74), P(2.12, 0.36)], 1.84, lak);
+        pro([P(-2.0, 1.02), P(-1.72, 1.46), P(-1.45, 1.52), P(0.15, 1.52), P(1.0, 1.02)], 1.5, rude);
+        pro([P(-1.78, 1.5), P(-1.5, 1.6), P(-0.2, 1.62), P(0.2, 1.54), P(0.1, 1.5)], 1.42, lak);
+        V.wheels = []; [[-0.86, 1.35], [0.86, 1.35], [-0.86, -1.3], [0.86, -1.3]].forEach(([x, z]) => { const h = new T.Group(); h.position.set(x, 0.35, z); const a = new T.Mesh(new T.CylinderGeometry(0.35, 0.35, 0.24, 22).rotateZ(Math.PI / 2), sort), b = new T.Mesh(new T.CylinderGeometry(0.2, 0.2, 0.26, 5).rotateZ(Math.PI / 2), faelg); a.castShadow = true; h.add(a, b); g.add(h); V.wheels.push(h); });
+        const lys = (x, y, z, w, h, c) => { const m = new T.Mesh(new T.BoxGeometry(w, h, 0.05), new T.MeshBasicMaterial({ color: c, transparent: true })); m.position.set(x, y, z); g.add(m); return m; };
+        V.carL = { for: [lys(-0.62, 0.8, 2.13, 0.42, 0.13, 0xfff6dc), lys(0.62, 0.8, 2.13, 0.42, 0.13, 0xfff6dc)], bag: [lys(-0.64, 0.86, -2.2, 0.4, 0.15, 0xff2a1c), lys(0.64, 0.86, -2.2, 0.4, 0.15, 0xff2a1c)], bak: [lys(-0.4, 0.62, -2.2, 0.16, 0.09, 0xffffff), lys(0.4, 0.62, -2.2, 0.16, 0.09, 0xffffff)] };
+        const cv = document.createElement("canvas"); cv.width = 64; cv.height = 128; const q = cv.getContext("2d"), gr = q.createLinearGradient(0, 128, 0, 0); gr.addColorStop(0, "rgba(255,240,200,.75)"); gr.addColorStop(1, "rgba(255,240,200,0)"); q.fillStyle = gr; q.beginPath(); q.moveTo(22, 128); q.lineTo(42, 128); q.lineTo(64, 0); q.lineTo(0, 0); q.fill();
+        V.beam = new T.Mesh(new T.PlaneGeometry(5, 9).rotateX(-Math.PI / 2).rotateY(Math.PI), new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv), transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false })); V.beam.position.set(0, 0.08, 6.6); g.add(V.beam);
+        const sk = new T.Mesh(new T.PlaneGeometry(2.1, 4.6).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.35, depthWrite: false })); sk.position.y = 0.02; g.add(sk);
+        g.scale.setScalar(1.06); this._three.scene.add(g); V.car = g;
+        const c = (L) => new T.CatmullRomCurve3(L.map(([u, v]) => new T.Vector3(W / 2 + u * V.sx, 0, D / 2 + v * V.sz)), false, "centripetal"), o = this._config.verden.car || {};
+        V.cw = { ud: c(o.ud || [[4.9, 7.4], [4.75, 10], [4.2, 14], [4.1, 20], [4.3, 24.6], [6.8, 28.6], [12, 29.6], [36, 29.8]]), forbi: c([[36, 28.2], [12, 28.1], [2, 28.2], [-5.5, 28.6]]), bak: c([[-5.5, 28.6], [0.4, 28.2], [3.4, 26], [4.1, 21.5], [4.2, 14], [4.75, 10], [4.9, 7.4]]) };
+        V.cs = { hjemme: true, tur: null };
+      }
+      _carPut(k, u, bak) {
+        const V = this._V, C = V.cw[k], e = clamp(u, 0, 1), p = C.getPointAt(e), t = C.getTangentAt(e); V.car.position.set(p.x, 0, p.z); V.car.rotation.y = Math.atan2(t.x, t.z) + (bak ? Math.PI : 0);
+        const d = e * C.getLength() * (bak ? -1 : 1); V.wheels.forEach((w) => { w.rotation.x = d / 0.37; });
+      }
+      _tickCar(r, day) {
+        const V = this._V, c = V.cs, near = r < 500; let bak = false, on = false, br = false;
+        if (c.tur) {
+          const t = V.tm - c.tur.t0; on = true;
+          if (c.tur.k === "ud") { const n = 9; if (t < 1) { this._carPut("ud", 0); br = true; } else { const x = Math.min(1, (t - 1) / n); this._carPut("ud", x * x * (1.6 - 0.6 * x)); } if (t > n + 1) { c.tur = null; } }
+          else { if (t < 4.5) { const x = t / 4.5; this._carPut("forbi", 1 - (1 - x) ** 2); br = x > 0.6; } else if (t < 5.2) { this._carPut("bak", 0, true); bak = true; } else { const x = Math.min(1, (t - 5.2) / 7); bak = true; this._carPut("bak", smooth(0, 1, x), true); br = x > 0.85; if (x >= 1 && t > 13) c.tur = null; } }
+          if (!c.tur && c.efter) { const f = c.efter; c.efter = null; f(); }
+        } else if (c.hjemme) this._carPut("ud", 0);
+        V.car.visible = near && (!!c.tur || c.hjemme); if (!V.car.visible) return;
+        const nat = 1 - smooth(0.2, 0.7, day); V.carL.for.forEach((m) => { m.material.opacity = on ? 1 : 0.25; }); V.carL.bag.forEach((m) => { m.material.opacity = br ? 1 : on ? 0.75 : 0.4; }); V.carL.bak.forEach((m) => { m.visible = bak; }); V.beam.visible = on; V.beam.material.opacity = 0.12 + nat * 0.75;
+      }
+      /* hold øje med sensoren; ture, der skete, mens siden var lukket, vises én gang, når man kommer ind */
+      _carWatch() {
+        const V = this._V, s = this._hass.states[this._config.verden.car_sensor || "binary_sensor.bil_i_carporten"], c = V.cs; if (!s || !/^(on|off)$/.test(s.state)) return;
+        const a = s.attributes, k = a.seneste, ts = k && a["sidst_" + k] ? Date.parse(a["sidst_" + k]) : 0; if (!c.tur) c.hjemme = s.state === "on"; if (!ts) return;
+        let set = 0; try { set = +localStorage.getItem("hjem-verden-bil") || 0; } catch (_) {}
+        if (ts <= set || c.vist === ts) return; c.vist = ts; try { localStorage.setItem("hjem-verden-bil", ts); } catch (_) {}
+        if (Date.now() - ts < 864e5 && !V.base) setTimeout(() => { if (!V.dead) this._carShow(k, ts); }, 1200);
+      }
+      _carShow(k, ts) {   // kør turen i 3D og vis filmen fra kameraet ved siden af
+        const V = this._V, c = V.cs, s = this._hass.states[this._config.verden.car_sensor || "binary_sensor.bil_i_carporten"]; if (V.base) return;
+        if (this._roofShut() === false || this._three.cam.r > 170 || this._three.cam.r < 30) this._go(64 * V.A);
+        c.hjemme = true; c.tur = { k, t0: V.tm + 0.6 }; if (k === "ud") c.efter = () => { c.hjemme = false; setTimeout(() => { c.hjemme = !s || s.state !== "off"; }, 4000); }; this._carPop(k, ts);
+      }
+      _carPop(k, ts) {
+        const U = this._V.ui, d = ts ? new Date(ts - this._homeOffset()) : null, n = this._homeNow(), dag = d && d.toDateString() !== n.toDateString() ? ` ${d.getDate()}/${d.getMonth() + 1}` : "";
+        U.pop.hidden = false; U.pop.innerHTML = `<div class="vf"><video muted playsinline autoplay></video><span>${ts ? "Henter filmen…" : "Sådan ser det ud, når bilen kører " + k}</span></div><div class="pt"><ha-icon icon="mdi:car-side"></ha-icon><b>Bilen kører ${k}</b><small>${d ? hhmm(d) + dag : "prøve"}</small><button title="Luk"><ha-icon icon="mdi:close"></ha-icon></button></div>`;
+        const v = U.pop.querySelector("video"), m = U.pop.querySelector("span"), luk = () => { clearTimeout(U.popT); v.pause(); v.removeAttribute("src"); v.load(); U.pop.hidden = true; }; U.pop.querySelector("button").onclick = luk; clearTimeout(U.popT); U.popT = setTimeout(luk, 60000);
+        v.onclick = () => { if (v.requestFullscreen) v.requestFullscreen(); else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen(); };
+        if (!ts) { v.remove(); return; }
+        this._carClip(ts).then(({ url, at }) => { v.src = url; v.onloadedmetadata = () => { v.currentTime = Math.max(0, at); v.play().catch(() => {}); }; v.onseeked = () => { m.textContent = ""; }; v.onerror = () => { m.textContent = "Filmen kunne ikke afspilles her"; }; }).catch((e) => { m.textContent = e.message; });
+      }
+      async _carClip(ts) {   // find det rigtige klip i kameraets egne optagelser på Reolink-hubben
+        const H = this._hass, B = (id) => H.callWS({ type: "media_source/browse_media", media_content_id: id }), nm = (this._config.verden.car_camera || "Carport").toLowerCase(), t = new Date(ts - this._homeOffset());
+        const cam = (await B("media-source://reolink")).children.find((c) => c.title.toLowerCase() === nm); if (!cam) throw new Error("Fandt ikke kameraet");
+        const res = (await B(cam.media_content_id)).children[0], days = await B(res.media_content_id), day = days.children.find((c) => { const [y, m, d] = c.title.split("/").map(Number); return y === t.getFullYear() && m === t.getMonth() + 1 && d === t.getDate(); }); if (!day) throw new Error("Ingen optagelse fra den dag");
+        const sec = t.getHours() * 3600 + t.getMinutes() * 60 + t.getSeconds(), L = (await B(day.media_content_id)).children.filter((c) => c.can_play).map((c) => { const m = c.title.match(/^(\d+):(\d+):(\d+)\s+(\d+):(\d+):(\d+)/); return m && { c, a: +m[1] * 3600 + +m[2] * 60 + +m[3], l: +m[4] * 3600 + +m[5] * 60 + +m[6] }; }).filter(Boolean);
+        const start = sec - 14, hit = L.find((x) => start >= x.a && start < x.a + x.l) || L.find((x) => sec >= x.a - 2 && sec <= x.a + x.l + 2); if (!hit) throw new Error("Optagelsen er ikke klar endnu");
+        const u = await H.callWS({ type: "media_source/resolve_media", media_content_id: hit.c.media_content_id }); return { url: H.hassUrl(u.url), at: start - hit.a };
+      }
+
       /* ---------- skyer, man flyver igennem ---------- */
       _clouds() {
         const V = this._V, T = V.T, cv = document.createElement("canvas"); cv.width = cv.height = 256; const q = cv.getContext("2d");
@@ -303,6 +367,7 @@
       _rings() {
         const V = this._V, T = V.T; V.rings = [];
         this._items.forEach((it, i) => { if (!/^camera\.(have|carport|ude)/.test(it.entity)) return; const [x, z] = this._toWorld(it), m = new T.Mesh(new T.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0xffa62b, transparent: true, depthWrite: false, side: T.DoubleSide, fog: false })), base = it.entity.replace(/^camera\./, "").replace(/_(sub|main|fluent|clear)$/, ""); m.position.set(x, 0.06, z); this._three.scene.add(m); V.rings.push({ m, x, z, it, base }); });
+        const id = this._config.verden.car_camera_entity || "camera.carport_sub"; if (this._hass.states[id] && !V.rings.some((R) => R.it.entity === id)) { const [W, D] = this._config.scene.size, x = W / 2 + 6.4 * V.sx, z = D / 2 + 4.9 * V.sz, m = new T.Mesh(new T.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0xffa62b, transparent: true, depthWrite: false, side: T.DoubleSide, fog: false })); m.position.set(x, 0.06, z); this._three.scene.add(m); V.rings.push({ m, x, z, it: { entity: id }, base: "carport" }); }
       }
       /* noder fra højttalere, varme fra varmepumpen */
       _emitters() {
@@ -408,10 +473,10 @@
         V.litRooms = new Set(); let lights = 0; this._items.forEach((it) => { if (it.entity.startsWith("light.") && S[it.entity] && S[it.entity].state === "on") { lights++; const [x, z] = this._toWorld(it); this._config.scene.floors.forEach((f, i) => { if (this._inPoly(x, z, f.pts)) V.litRooms.add(i); }); } }); V.lights = lights;
         const KIND = [["person", "Person", "mdi:walk"], ["vehicle", "Bil", "mdi:car"], ["animal", "Dyr", "mdi:paw"]];
         V.rings.forEach((R) => {   // hvad kameraet ser lige nu, eller har set de sidste 5 minutter
-          let best = null; KIND.forEach(([k, n, ic]) => { const s = S[`binary_sensor.${R.base}_${k}`]; if (!s) return; const at = Date.parse(s.last_changed), on = s.state === "on"; if (on || (s.state === "off" && Date.now() - at < 3e5)) if (!best || on > best.on || at > best.at) best = { n, ic, on, at }; });
+          let best = null; KIND.forEach(([k, n, ic]) => { if (R.base === "carport" && k === "vehicle") return; const s = S[`binary_sensor.${R.base}_${k}`]; if (!s) return; const at = Date.parse(s.last_changed), on = s.state === "on"; if (on || (s.state === "off" && Date.now() - at < 3e5)) if (!best || on > best.on || at > best.at) best = { n, ic, on, at }; });
           R.hot = best && best.on ? best : null; R.seen = best;
         });
-        this._planeData(); if (Date.now() - V.radT > 6e5) { V.radT = Date.now(); this._radar().catch(() => {}); }
+        this._carWatch(); this._planeData(); if (Date.now() - V.radT > 6e5) { V.radT = Date.now(); this._radar().catch(() => {}); }
         if (V.layers.vejr) this._panel("vejr"); else if (V.layers.kamera) this._panel("kamera"); else if (V.layers.stromp) this._panel("stromp");
       }
 
@@ -427,7 +492,8 @@
           .tl{display:flex;align-items:center;gap:10px;border-radius:16px;padding:8px 14px;width:100%;box-sizing:border-box;pointer-events:auto} .tl[hidden]{display:none} .tl ha-icon{--mdc-icon-size:22px} .tl input{flex:1;min-width:0;accent-color:#ffb52e;height:26px} .tl b{font-variant-numeric:tabular-nums;min-width:42px;text-align:right} .tl .now{padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.14);font-weight:600}
           .side{position:absolute;top:12px;right:12px;display:flex;flex-direction:column;gap:8px;align-items:flex-end} .sb{display:flex;flex-direction:column;border-radius:18px;padding:4px} .sb button{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;opacity:.75} .sb button.on{background:#ffb52e;color:#17120a;opacity:1} .sb ha-icon{--mdc-icon-size:22px}
           .pn{position:absolute;top:12px;right:72px;width:min(236px,calc(100% - 96px));border-radius:18px;padding:13px 14px;pointer-events:auto} .pn[hidden]{display:none} .pn h4{margin:0 0 9px;font-size:14px;display:flex;justify-content:space-between} .big{display:flex;align-items:center;gap:10px;font-size:28px;font-weight:700;margin-bottom:10px} .big small{font-size:13px;font-weight:500;opacity:.75} .big ha-icon{--mdc-icon-size:34px;color:#ffcf6b}
-          .gr{display:grid;grid-template-columns:1fr 1fr;gap:7px} .gr div{background:rgba(255,255,255,.08);border-radius:11px;padding:7px 10px;font-weight:700;font-size:15px} .gr small{display:block;font-size:11px;font-weight:500;opacity:.65}
+          .gr{display:grid;grid-template-columns:1fr 1fr;gap:7px} .gr .tur{text-align:left;background:rgba(255,181,46,.16)!important;border-radius:11px;padding:7px 10px!important;font-weight:700;font-size:14px} .gr .tur small{display:block;font-size:11px;font-weight:500;opacity:.7} .pop{position:absolute;top:12px;left:12px;width:min(300px,calc(100% - 92px));border-radius:18px;overflow:hidden;pointer-events:auto} .pop[hidden]{display:none} .vf{position:relative;aspect-ratio:16/9;background:#05080f;display:grid;place-items:center;text-align:center} .vf video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover} .vf span{position:relative;opacity:.8;padding:0 14px} .pt{display:flex;align-items:center;gap:8px;padding:10px 13px;--mdc-icon-size:21px} .pt small{opacity:.7} .pt button{margin-left:auto}
+          .gr div{background:rgba(255,255,255,.08);border-radius:11px;padding:7px 10px;font-weight:700;font-size:15px} .gr small{display:block;font-size:11px;font-weight:500;opacity:.65}
           .cm{display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:9px 10px!important;border-radius:11px;background:rgba(255,181,46,.13)!important;margin-top:6px} .cm small{margin-left:auto;opacity:.7}
           .mk{position:absolute;left:0;top:0;will-change:transform;white-space:nowrap;display:none} .tx{font-size:12px;font-weight:600;text-shadow:0 1px 3px #000,0 0 9px rgba(0,0,0,.85)} .t1{font-size:15px} .t2{font-size:13.5px} .t5,.t6{font-size:11.5px;opacity:.88}
           .home i{position:absolute;width:14px;height:14px;margin:-7px;border-radius:50%;background:#ffb52e;border:2px solid #fff;box-shadow:0 0 0 0 rgba(255,181,46,.7);animation:pu 2.2s infinite} .home b{position:absolute;transform:translate(-50%,-30px);text-shadow:0 1px 5px #000;font-size:14px;color:#ffd27a} @keyframes pu{70%{box-shadow:0 0 0 20px rgba(255,181,46,0)}100%{box-shadow:0 0 0 0 rgba(255,181,46,0)}}
@@ -439,13 +505,13 @@
         </style>
         <div class="mks"></div>
         <div class="side"><div class="sb gl"><button data-l="vejr" title="Vejr"><ha-icon icon="mdi:weather-partly-cloudy"></ha-icon></button><button data-l="sol" title="Sol og skygger"><ha-icon icon="mdi:white-balance-sunny"></ha-icon></button><button data-l="strom" title="Strøm" class="on"><ha-icon icon="mdi:lightning-bolt"></ha-icon></button><button data-l="kamera" title="Kameraer"><ha-icon icon="mdi:cctv"></ha-icon></button></div></div>
-        <div class="pn gl" hidden></div>
+        <div class="pn gl" hidden></div><div class="pop gl" hidden></div>
         <div class="bot"><div class="tl gl sun" hidden><button class="play"><ha-icon icon="mdi:play"></ha-icon></button><input type="range" min="0" max="23.98" step="0.02"><b class="time"></b><button class="now">Nu</button></div>
           <div class="tl gl rad" hidden><button class="rplay"><ha-icon icon="mdi:pause"></ha-icon></button><input type="range" min="0" max="6" step="1"><b class="rtime"></b></div>
           <div class="lv gl fl0" hidden><button data-f="ground">Stueetage</button><button data-f="base">Kælder</button></div>
           <div class="lv gl">${LEVELS.map(([k, n]) => `<button data-k="${k}">${n}</button>`).join("")}</div></div>
         <div class="at">Kort © Esri, Maxar · Huse og navne © OpenStreetMap · Radar: RainViewer</div>`;
-        this._wrap.appendChild(d); const $ = (q) => d.querySelector(q), mks = $(".mks"), U = V.ui = { d, mks, pn: $(".pn"), sun: $(".sun"), range: $(".sun input"), time: $(".time"), play: $(".play ha-icon"), rad: $(".rad"), rr: $(".rad input"), rtime: $(".rtime"), rp: $(".rplay ha-icon"), lv: [...d.querySelectorAll(".lv button[data-k]")], fl: $(".fl0"), fb: [...d.querySelectorAll(".fl0 button")], sb: [...d.querySelectorAll(".sb button")] };
+        this._wrap.appendChild(d); const $ = (q) => d.querySelector(q), mks = $(".mks"), U = V.ui = { d, mks, pn: $(".pn"), pop: $(".pop"), sun: $(".sun"), range: $(".sun input"), time: $(".time"), play: $(".play ha-icon"), rad: $(".rad"), rr: $(".rad input"), rtime: $(".rtime"), rp: $(".rplay ha-icon"), lv: [...d.querySelectorAll(".lv button[data-k]")], fl: $(".fl0"), fb: [...d.querySelectorAll(".fl0 button")], sb: [...d.querySelectorAll(".sb button")] };
         const mk = (cls, h) => { const e = document.createElement("div"); e.className = "mk " + cls; e.innerHTML = h; mks.appendChild(e); return e; }; U.mk = mk;
         U.home = mk("home", "<i></i><b>Hjem</b>"); const pw = mk("pw", "<span></span>"); U.pwm = pw; U.pw = pw.firstChild; U.met = mk("el", `<i><ha-icon icon="mdi:meter-electric"></ha-icon></i><b>Måler</b>`); U.brd = mk("el un", `<i><ha-icon icon="mdi:lightning-bolt"></ha-icon></i><b>Gruppetavle</b>`);
         V.rings.forEach((R) => { R.el = mk("cam", `<button><ha-icon icon="mdi:cctv"></ha-icon></button><span></span>`); R.el.firstChild.onclick = () => this._moreInfo(R.it.entity); });
@@ -471,8 +537,9 @@
         const V = this._V, S = this._hass.states, pn = V.ui.pn, o = this._config.verden; let h = "";
         if (k === "vejr") { const w = this._wx(); if (!w) return; const a = w.attributes; h = `<h4>Vejret hjemme</h4><div class="big"><ha-icon icon="mdi:${CICON[w.state] || "weather-cloudy"}"></ha-icon><span>${num(a.temperature, 1)}°<br><small>${esc(COND[w.state] || w.state)}</small></span></div><div class="gr"><div><small>Vind</small>${num(a.wind_speed / 3.6, 0)} m/s</div><div><small>Vindstød</small>${num(a.wind_gust_speed / 3.6, 0)} m/s</div><div><small>Fugt</small>${num(a.humidity)} %</div><div><small>Skyer</small>${num(a.cloud_coverage)} %</div></div>`; }
         else if (k === "stromp") h = `<h4>Strøm lige nu</h4><div class="big"><ha-icon icon="mdi:lightning-bolt" style="color:${V.flowCol}"></ha-icon><span>${num(V.kw, 2)} kW</span></div><div class="gr"><div><small>Pris nu</small>${num(V.price, 2)} kr.</div><div><small>Koster i timen</small>${num(V.price * V.kw, 2)} kr.</div><div><small>Lamper tændt</small>${V.lights}</div><div><small>Varmepumpe</small>${esc({ heating: "Varmer", cooling: "Køler", idle: "Hviler", off: "Slukket", drying: "Tørrer", fan: "Blæser" }[(S["climate.varmepumpe"] || { attributes: {} }).attributes.hvac_action] || "–")}</div></div>`;
-        else h = `<h4>Kameraer ude</h4>` + V.rings.map((R, i) => { const s = S[R.it.entity]; return `<button class="cm" data-i="${i}"><ha-icon icon="mdi:cctv"></ha-icon>${esc((s && s.attributes.friendly_name || R.base).replace(/\s*(fluent|sub|flydende)$/i, ""))}<small>${R.seen ? esc(R.seen.n) : "Roligt"}</small></button>`; }).join("");
-        if (pn._h === h) return; pn._h = h; pn.innerHTML = h; pn.querySelectorAll(".cm").forEach((b) => (b.onclick = () => this._moreInfo(V.rings[+b.dataset.i].it.entity)));
+        else h = `<h4>Kameraer ude</h4>` + V.rings.map((R, i) => { const s = S[R.it.entity]; return `<button class="cm" data-i="${i}"><ha-icon icon="mdi:cctv"></ha-icon>${esc((s && s.attributes.friendly_name || R.base).replace(/\s*(fluent|sub|flydende|lav opløsning)$/i, ""))}<small>${R.seen ? esc(R.seen.n) : "Roligt"}</small></button>`; }).join("");
+        if (k === "kamera" && !V.base) { const b = S[o.car_sensor || "binary_sensor.bil_i_carporten"], a = b ? b.attributes : {}, tid = (x) => { if (!x) return "prøv"; const d = new Date(Date.parse(x) - this._homeOffset()); return `${d.getDate()}/${d.getMonth() + 1} ${hhmm(d)}`; }; h += `<h4 style="margin:13px 0 0">Bilen<small style="font-weight:500;opacity:.7">${b ? (b.state === "on" ? "holder hjemme" : "er ude") : ""}</small></h4><div class="gr" style="margin-top:7px"><button class="tur" data-k="ud"><small>Kørte ud</small>${tid(a.sidst_ud)}</button><button class="tur" data-k="ind"><small>Kom hjem</small>${tid(a.sidst_ind)}</button></div>`; }
+        if (pn._h === h) return; pn._h = h; pn.innerHTML = h; pn.querySelectorAll(".cm").forEach((b) => (b.onclick = () => this._moreInfo(V.rings[+b.dataset.i].it.entity))); pn.querySelectorAll(".tur").forEach((b) => (b.onclick = () => { const q = S[o.car_sensor || "binary_sensor.bil_i_carporten"], x = q && q.attributes["sidst_" + b.dataset.k]; this._layer("kamera"); this._carShow(b.dataset.k, x ? Date.parse(x) : 0); }));
       }
       _overlay() {
         const V = this._V, U = V.ui, t = this._three; if (!U) return; const T = V.T, r = t.cam.r, w = this._wrap.clientWidth, h = this._wrap.clientHeight, v = V.v || (V.v = new T.Vector3()), closed = t.env.rk > 0.5, [W, D] = this._config.scene.size;
