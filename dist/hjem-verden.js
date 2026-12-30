@@ -2,7 +2,7 @@
    Bygger videre på husplan-card (3D-huset med lamper, robot, porte og tv) og lægger satellitkort, nabohuse, skyer,
    regnradar, fly, strøm og kameraer omkring det. Kort: type: custom:hjem-verden-card */
 (() => {
-  const VERSION = "1.4.1", D2R = Math.PI / 180, CIRC = 40075016.686;
+  const VERSION = "1.4.2", D2R = Math.PI / 180, CIRC = 40075016.686;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, k) => a + (b - a) * k;
   const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
   const smoothLog = (a, b, v) => smooth(Math.log(a), Math.log(b), Math.log(v));
@@ -592,6 +592,7 @@
   Kort.prototype._make = function (plan, start) {
     const P = this._plans, main = P[this._c.plan_id], cfg = plan === "base" ? P[this._c.base_id] : main, z = this._hass.states["zone.home"].attributes, roof = { ...(main.saver_roof || main.roof) }; delete roof.auto_close; if (start && !start.closed) roof.start_closed = false;
     const el = document.createElement("hjem-verden-hus"), old = this._h; el.style.cssText = "position:absolute;inset:0;z-index:0"; if (old) old.style.zIndex = 1;
+    el._hass = this._hass;   // skal være kendt først: er Three.js allerede hentet, bygges huset med det samme
     el.setConfig({ ...cfg, roof, gnome: undefined, saver_roof: undefined, weather: main.weather, verden: { ...this._c, lat: z.latitude, lon: z.longitude, base: plan === "base", start } });
     if (P[this._c.base_id]) el._onFloor = (p, s) => this._make(p, s);
     el.hass = this._hass; this._h = el; this.appendChild(el);

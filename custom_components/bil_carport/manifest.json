@@ -1,8 +1,9 @@
 {
   "domain": "bil_carport",
   "name": "Bil i carporten",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "documentation": "https://github.com/Masterlux78/Home-assistant",
+  "dependencies": ["camera", "ffmpeg", "stream"],
   "after_dependencies": ["reolink"],
   "codeowners": [],
   "iot_class": "local_polling",
