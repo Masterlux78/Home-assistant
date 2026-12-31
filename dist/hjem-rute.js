@@ -2,7 +2,7 @@
    To kilder flettes: Home Assistants egen historik for telefonen (cirka hvert 5. minut under kørsel, også når appen er lukket)
    og præcis GPS fra telefonen, mens siden er åben. Ture gemmes pr. bruger i Home Assistant. Kort: type: custom:hjem-rute-card */
 (() => {
-  const VERSION = "1.1.1", R = 6371008.8, D = Math.PI / 180, KEY = "hjem-rute";
+  const VERSION = "1.2.0", R = 6371008.8, D = Math.PI / 180, KEY = "hjem-rute";
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const num = (v, n = 0) => (isFinite(v) ? (+v).toFixed(n).replace(".", ",") : "–"), p2 = (n) => String(n).padStart(2, "0");
   const hm = (t) => { const d = new Date(t); return p2(d.getHours()) + ":" + p2(d.getMinutes()); };
@@ -36,19 +36,49 @@
     while (st.length) { const [a, b] = st.pop(); let mx = 0, ix = -1; const ax = P[a][1] * k, ay = P[a][0], bx = P[b][1] * k, by = P[b][0], l = Math.hypot(bx - ax, by - ay) || 1e-12; for (let i = a + 1; i < b; i++) { const d = Math.abs((by - ay) * (P[i][1] * k - ax) - (bx - ax) * (P[i][0] - ay)) / l * D * R; if (d > mx) { mx = d; ix = i; } } if (mx > tol) { keep[ix] = 1; st.push([a, ix], [ix, b]); } }
     return P.filter((_, i) => keep[i]);
   }
-  const vejCache = new Map();
-  async function vej(P) {   // gæt vejen mellem spredte punkter (OSRM); kun når brugeren slår det til
-    const ud = [P[0]], hul = []; for (let i = 1; i < P.length; i++) { const d = dist(P[i - 1], P[i]); if (d > 250 && (!P[i][4] || !P[i - 1][4])) hul.push(i); }
-    const del = new Map(); for (let i = 0; i < hul.length;) { let j = i; while (j + 1 < hul.length && hul[j + 1] === hul[j] + 1 && j - i < 60) j++; del.set(hul[i], hul[j]); i = j + 1; }
-    for (let i = 1; i < P.length; i++) {
-      if (!del.has(i)) { ud.push(P[i]); continue; }
-      const e = del.get(i), S = P.slice(i - 1, e + 1), k = S.map((p) => p[1].toFixed(5) + "," + p[0].toFixed(5)).join(";"); let G = vejCache.get(k);
-      if (!G) try { const r = await (await fetch(`https://router.project-osrm.org/route/v1/driving/${k}?overview=full&geometries=geojson&continue_straight=true`)).json(); if (r.code === "Ok") { let ret = 0; for (let n = 1; n < S.length; n++) ret += dist(S[n - 1], S[n]); if (r.routes[0].distance < ret * 2.2) vejCache.set(k, G = r.routes[0].geometry.coordinates.map((c) => [c[1], c[0], 0, 0, 0])); } } catch (_) {}
-      if (G) G.forEach((g) => ud.push(g)); S.slice(G ? S.length - 1 : 1).forEach((p) => ud.push(p)); i = e;
+  /* ret ruten ind efter veje og stier (OSRM hos routing.openstreetmap.de: gang, cykel og bil) */
+  const cache = new Map(), pause = (ms) => new Promise((k) => setTimeout(k, ms)); let sidst = 0;
+  async function osrm(sti) {
+    if (cache.has(sti)) return cache.get(sti); const v = sidst + 260 - Date.now(); sidst = Math.max(Date.now(), sidst + 260); if (v > 0) await pause(v);
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 20000);
+    try { const q = await fetch("https://routing.openstreetmap.de/" + sti, { signal: c.signal }); if (q.status === 429 || q.status >= 500) throw new Error("optaget"); const j = await q.json(); cache.set(sti, j); if (cache.size > 300) cache.delete(cache.keys().next().value); return j; } finally { clearTimeout(t); }
+  }
+  const laengde = (G) => { let m = 0; for (let i = 1; i < G.length; i++) m += dist(G[i - 1], G[i]); return m; }, kk = (P) => P.map((p) => p[1].toFixed(5) + "," + p[0].toFixed(5)).join(";"), ll = (c) => [+c[1].toFixed(5), +c[0].toFixed(5)];
+  function saml(A, B, maks) {   // sæt to stykker sammen; et lille smut ud ad en sidevej og tilbage er en skæv måling og klippes væk
+    if (!A.length) return B.slice(); let n = 0, m = 0; while (n + 1 < A.length && n + 1 < B.length) { const a = A[A.length - 2 - n], b = B[n + 1]; if (dist(a, b) > 2) break; m += dist(A[A.length - 1 - n], a); if (m > maks) break; n++; }
+    return A.slice(0, A.length - n).concat(B.slice(n));
+  }
+  async function langsRute(S, m) {   // spredte punkter: find vejen fra punkt til punkt
+    S = S.slice(); for (let o = 0; o < 5; o++) {
+      const j = await osrm(`routed-${m}/route/v1/driving/${kk(S)}?overview=false&steps=true&geometries=geojson`); if (j.code !== "Ok") return null; const L = j.routes[0].legs, K = L.map((l, i) => l.distance / (2.2 * dist(S[i], S[i + 1]) + 300)); const v = K.indexOf(Math.max(...K));
+      if (K[v] > 1 && o < 4) { const u = [v, v + 1].filter((i) => i > 0 && i < S.length - 1 && S[i][3] > 15).sort((a, b) => S[b][3] - S[a][3])[0]; if (u != null) { S.splice(u, 1); continue; } }
+      let G = []; L.forEach((l, i) => { const g = l.distance > 5 * dist(S[i], S[i + 1]) + 1200 ? [S[i], S[i + 1]].map((p) => [p[0], p[1]]) : l.steps.flatMap((x) => x.geometry.coordinates.map(ll)); G = saml(G, g, i ? Math.max(60, S[i][3] * 2) : 0); }); return G;
+    }
+    return null;
+  }
+  async function langsSpor(S, m) {   // tæt GPS: læg sporet på den vej eller sti, det passer bedst med
+    const T = [S[0]]; for (let i = 1; i < S.length; i++) if (dist(T[T.length - 1], S[i]) >= (m === "car" ? 35 : 14) || i === S.length - 1) T.push(S[i]); if (T.length < 2) return S.map((p) => [p[0], p[1]]); let ud = [];
+    for (let i = 0; i < T.length - 1; i += 80) {
+      const C = T.slice(i, i + 81), raa = laengde(C); let G = null;
+      const j = await osrm(`routed-${m}/match/v1/driving/${kk(C)}?overview=full&geometries=geojson&gaps=ignore&tidy=true&radiuses=${C.map((p) => Math.round(Math.min(45, Math.max(12, p[3] * 1.3)))).join(";")}`);
+      if (j.code === "Ok" && j.matchings.length) { const g = j.matchings.flatMap((x) => x.geometry.coordinates.map(ll)), l = laengde(g); if (j.matchings.length <= 2 && l < raa * 1.5 + 60 && l > raa * 0.55 - 30) G = g; }
+      if (!G) { const N = [C[0]]; C.forEach((p, n) => { if (dist(N[N.length - 1], p) >= 110 || n === C.length - 1) N.push(p); }); G = N.length > 1 ? await langsRute(N, m) : null; if (G && laengde(G) > raa * 1.8 + 150) G = null; }
+      ud = saml(ud, G || C.map((p) => [p[0], p[1]]), 40);
     }
     return ud;
   }
-
+  async function vej(P, fast) {
+    const n = P.length; if (n < 2) return P.map((p) => [p[0], p[1]]); const A = [];
+    for (let i = 1; i < n; i++) { const a = P[i - 1], b = P[i], d = dist(a, b), dt = (b[2] - (a[5] || a[2])) / 1000, v = dt > 0 ? d / dt * 3.6 : 0; A.push({ k: v > 170 && d > 3000 ? "luft" : (a[4] && b[4] && d < 400) || d < 60 ? "tæt" : "spredt", v }); }
+    if (!fast) A.forEach((x, i) => { const F = A.slice(Math.max(0, i - 6), i + 7).filter((y) => y.k === x.k).map((y) => y.v).sort((a, b) => a - b), v = x.k === "tæt" ? F[Math.floor(F.length * 0.7)] : x.v; x.m = v < 7.5 ? "foot" : x.k === "tæt" && v < 21 ? "bike" : "car"; });
+    let ud = []; for (let i = 0; i < A.length;) {
+      let e = i; while (e + 1 < A.length && A[e + 1].k === A[i].k && (fast || A[e + 1].m === A[i].m) && (A[i].k !== "spredt" || e - i < 40)) e++;
+      const S = P.slice(i, e + 2).map((p) => p.slice()), m = fast || A[i].m; if (ud.length) { const l = ud[ud.length - 1]; if (dist(l, S[0]) < 120) { S[0][0] = l[0]; S[0][1] = l[1]; } }
+      const G = A[i].k === "luft" ? null : A[i].k === "tæt" ? await langsSpor(S, m) : await langsRute(S, m); ud = saml(ud, G || S.map((p) => [p[0], p[1]]), 60); i = e + 1;
+    }
+    return ud;
+  }
+  const paaVej = (u) => (!u ? null : /e_bike|cycl|bik/.test(u) ? "bike" : /run|walk|hik/.test(u) ? "foot" : /swim|golf|sail|boat|kayak|row|ski/.test(u) ? "nej" : null);
   const TYPE = [[/e_bike|cycl|bik/, "mdi:bike", "Cykeltur"], [/run/, "mdi:run", "Løbetur"], [/walk|hik/, "mdi:walk", "Gåtur"], [/swim/, "mdi:swim", "Svømning"], [/golf/, "mdi:golf", "Golf"], [/sail|boat|kayak|row/, "mdi:sail-boat", "På vandet"]];
   const type = (t) => TYPE.find((x) => x[0].test(t || "")) || [0, "mdi:watch", "Aktivitet"];
   const gpx = (t) => { const X = new DOMParser().parseFromString(t, "text/xml"), T = (e, n) => { const q = e.getElementsByTagNameNS("*", n)[0]; return q ? q.textContent : null; }; return [...X.getElementsByTagNameNS("*", "trkpt")].map((e) => [+e.getAttribute("lat"), +e.getAttribute("lon"), Date.parse(T(e, "time")) || 0, 5, 1]).filter((p) => isFinite(p[0]) && isFinite(p[1]) && (p[0] || p[1])); };
@@ -119,8 +149,11 @@
     }
     _rute() { const a = this._d.aktiv, p = a.p0 ? [[...a.p0]] : []; return flet(p.concat(this._grov.map((x) => [...x])), this._fin.map((x) => [...x])); }
     async _tegn(tilpas) {
-      this._visMig(); if (this._vist) return; const P = this._P = this._rute(); this._streg(P); if (tilpas && P.length > 1) this._helRute(); this._talOpd();
-      if (this._vejOn) { const G = await vej(P); if (this._P === P && !this._vist) this._streg(G, P); }
+      this._visMig(); if (this._vist) return; const P = this._P = this._rute(), V = this._V; this._streg(V ? V.G.concat(P.filter((p) => p[2] > V.t)) : P); if (tilpas && P.length > 1) this._helRute(); this._talOpd(); if (P.length > 1) this._ret();
+    }
+    async _ret() {   // hold den løbende rute på vejen; højst hvert 15. sekund
+      if (this._retter || Date.now() - (this._rettet || 0) < 15000) { clearTimeout(this._retT); this._retT = setTimeout(() => this._d.aktiv && !this._vist && this._ret(), 6000); return; } const a = this._d.aktiv, P = this._P, t = P[P.length - 1][2]; if (this._V && this._V.t === t && this._V.n === P.length) return; this._retter = true;
+      try { const G = await vej(P); if (this._d.aktiv === a) { this._V = { G, t, n: P.length, m: laengde(G) }; this._vejFejl = false; if (!this._vist) { this._streg(G.concat(this._P.filter((p) => p[2] > t)), P); this._talOpd(); } } } catch (_) { this._vejFejl = true; } finally { this._retter = false; this._rettet = Date.now(); this._status(); }
     }
     _streg(G, P = G) { const L = this._L, X = G.map((p) => [p[0], p[1]]), n = this._nu(); if (this._d.aktiv && !this._vist && n && X.length) X.push([n[0], n[1]]); this._kant.setLatLngs(X); this._line.setLatLngs(X); const s = (k, p, c) => { if (!p) { if (this[k]) { this[k].remove(); this[k] = null; } return; } if (!this[k]) this[k] = L.marker([p[0], p[1]], { icon: this._ic(c, 16), interactive: false }).addTo(this._map); else this[k].setLatLng([p[0], p[1]]); }; s("_mA", P[0], "a"); s("_mB", this._vist && P.length > 1 ? P[P.length - 1] : null, "b"); }
     _helRute() { const b = this._line.getBounds(); if (b.isValid()) { this._foelg(false); const h = this._ui.bund.offsetHeight; this._map.flyToBounds(b, { paddingTopLeft: [30, 40], paddingBottomRight: [70, h + 110], maxZoom: 17, duration: 0.8 }); } else this._tryk("mig"); }
@@ -139,24 +172,27 @@
     }
 
     async _begynd() {
-      const p = this._pos(); this._lukTur(true); this._d.aktiv = { start: Date.now(), p0: p ? [p[0], p[1], Date.now(), p[3], 0] : null }; this._fin = []; this._grov = []; this._fart = null; this._gpsOk = null; this._gpsFejl = 0;
+      const p = this._pos(); this._lukTur(true); this._d.aktiv = { start: Date.now(), p0: p ? [p[0], p[1], Date.now(), p[3], 0] : null }; this._fin = []; this._grov = []; this._V = null; this._P = []; this._fart = null; this._gpsOk = null; this._gpsFejl = 0;
       try { localStorage.removeItem(KEY + "-live"); } catch (_) {} this._foelg(true); this._gps(); this._tegnUi(); this._tegn(); if (p) this._map.flyTo([p[0], p[1]], 16, { duration: 0.8 });
       try { await this._set(KEY + "-live", null); await this._set(KEY, this._d); this._fejl(""); } catch (e) { this._fejl("Kunne ikke gemme starten: " + e.message); }
     }
     async _afslut() {
       const a = this._d.aktiv; if (!a) return; this._gpsStop(); const slut = Date.now(); try { this._grov = await this._historik(a.start, slut); } catch (_) {}
       const P = this._rute(), t = tal(P, a.start, slut), id = "t" + a.start; let G = tynd(P, 5); if (G.length > 4000) G = tynd(P, 15); G = G.map((p) => [+p[0].toFixed(5), +p[1].toFixed(5), p[2], Math.round(p[3]), p[4]]);
-      const tur = { id, start: a.start, slut, m: Math.round(t.m), top: Math.round(t.top), snit: +t.snit.toFixed(1), koer: Math.round(t.koer) };
-      try { await this._set(KEY + "-" + id, G); const d = { aktiv: null, ture: [tur, ...this._d.ture].slice(0, 200) }; await this._set(KEY, d); this._d = d; await this._set(KEY + "-live", null); try { localStorage.removeItem(KEY + "-live"); } catch (_) {} this._fejl(""); this._visTur(tur, G); }
+      const tur = { id, start: a.start, slut, m: Math.round(t.m), top: Math.round(t.top), snit: +t.snit.toFixed(1), koer: Math.round(t.koer) }; let V = null; try { V = await vej(P); if (V.length > 1) { tur.m = Math.round(laengde(V)); if (t.koer > 20000) tur.snit = +(tur.m / t.koer * 3600).toFixed(1); } } catch (_) {}
+      try { await this._set(KEY + "-" + id, G); if (V && V.length > 1) await this._set(KEY + "-" + id + "-v", V); const d = { aktiv: null, ture: [tur, ...this._d.ture].slice(0, 200) }; await this._set(KEY, d); this._d = d; await this._set(KEY + "-live", null); try { localStorage.removeItem(KEY + "-live"); } catch (_) {} this._fejl(""); this._visTur(tur, G); }
       catch (e) { this._fejl("Turen kunne ikke gemmes endnu. Prøv at trykke Stop igen."); this._gps(); this._tegnUi(); }
     }
     async _visTur(t, G) {
-      this._vist = t; this._liste = false; this._tegnUi(); G = G || (await this._get(KEY + "-" + t.id)) || []; if (this._vist !== t) return; this._P = G; this._streg(G); this._helRute(); this._tegnUi();
-      if (this._vejOn) { const V = await vej(G); if (this._vist === t) this._streg(V, G); } else this._animer(G);
+      this._vist = t; this._liste = false; this._note = ""; this._tegnUi(); const nej = paaVej(t.ur) === "nej"; G = G || (await this._get(KEY + "-" + t.id)) || []; if (this._vist !== t) return; let V = nej ? G : await this._get(KEY + "-" + t.id + "-v"); if (this._vist !== t) return;
+      if (V && V.length > 1) { this._streg(V); this._helRute(); this._tegnUi(); this._animer(V); return; }
+      this._streg(G); this._helRute(); this._note = "Finder veje og stier …"; this._tegnUi();
+      try { V = await vej(G, paaVej(t.ur)); await this._set(KEY + "-" + t.id + "-v", V); if (!t.ur) { t.m = Math.round(laengde(V)); if (t.koer > 20000) t.snit = +(t.m / t.koer * 3600).toFixed(1); await this._set(KEY, this._d); } this._note = ""; } catch (_) { this._note = "Vejene kunne ikke hentes lige nu, så du ser de rå punkter. Åbn turen igen om lidt."; V = null; }
+      if (this._vist !== t) return; this._tegnUi(); if (V) { this._streg(V); this._helRute(); this._animer(V); }
     }
-    _animer(G) { const X = G.map((p) => [p[0], p[1]]), n = X.length; if (n < 3) return; const t = this._vist, t0 = performance.now() + 500, f = (now) => { if (this._vist !== t || this._vejOn) return; const k = Math.min(1, Math.max(0, (now - t0) / 1600)), e = 1 - (1 - k) ** 2, x = e * (n - 1), i = Math.floor(x), q = X.slice(0, i + 1); if (i < n - 1) q.push([X[i][0] + (X[i + 1][0] - X[i][0]) * (x - i), X[i][1] + (X[i + 1][1] - X[i][1]) * (x - i)]); this._line.setLatLngs(q); this._kant.setLatLngs(q); if (k < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); }
+    _animer(G) { const X = G.map((p) => [p[0], p[1]]), n = X.length; if (n < 3) return; const t = this._vist, t0 = performance.now() + 500, f = (now) => { if (this._vist !== t) return; const k = Math.min(1, Math.max(0, (now - t0) / 1600)), e = 1 - (1 - k) ** 2, x = e * (n - 1), i = Math.floor(x), q = X.slice(0, i + 1); if (i < n - 1) q.push([X[i][0] + (X[i + 1][0] - X[i][0]) * (x - i), X[i][1] + (X[i + 1][1] - X[i][1]) * (x - i)]); this._line.setLatLngs(q); this._kant.setLatLngs(q); if (k < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); }
     _lukTur(stille) { this._vist = null; this._slet = false; this._streg([]); this._line.setLatLngs([]); this._kant.setLatLngs([]); if (!stille) { this._foelg(true); this._tegnUi(); if (this._d.aktiv) this._tegn(true); else this._tryk("mig"); } }
-    async _sletTur() { const t = this._vist; if (t.ur) { this._ur = { ture: this._ur.ture.filter((x) => x.id !== t.id), skjult: [...this._ur.skjult, t.gid] }; await this._set(KEY + "-garmin", this._ur); await this._set(KEY + "-" + t.id, null); this._liste = true; this._lukTur(); return; } const d = { ...this._d, ture: this._d.ture.filter((x) => x.id !== t.id) }; await this._set(KEY, d); await this._set(KEY + "-" + t.id, null); this._d = d; this._liste = d.ture.length + this._ur.ture.length > 0; this._lukTur(); }
+    async _sletTur() { const t = this._vist; if (t.ur) { this._ur = { ture: this._ur.ture.filter((x) => x.id !== t.id), skjult: [...this._ur.skjult, t.gid] }; await this._set(KEY + "-garmin", this._ur); await this._set(KEY + "-" + t.id, null); await this._set(KEY + "-" + t.id + "-v", null); this._liste = true; this._lukTur(); return; } const d = { ...this._d, ture: this._d.ture.filter((x) => x.id !== t.id) }; await this._set(KEY, d); await this._set(KEY + "-" + t.id, null); await this._set(KEY + "-" + t.id + "-v", null); this._d = d; this._liste = d.ture.length + this._ur.ture.length > 0; this._lukTur(); }
 
     /* Garmin-uret: ruterne hentes én gang som GPX i mappen garmin_activities (ikke offentlig) og gemmes som ture */
     async _laes(id) {
@@ -186,24 +222,24 @@
     /* panelet i bunden */
     _tik() { clearInterval(this._iv); let n = 0; this._iv = setInterval(() => { if (this._d && this._d.aktiv && !this._vist) { this._talOpd(); if (++n % 60 === 0) this._hent(); } }, 1000); }
     _boks(t) { return `<div class="tal"><div><small>Tid</small><span class="t1">${varig(t.tid)}</span></div><div><small>Afstand</small><span class="t2">${km(t.m)}</span></div><div><small>${t.nu !== undefined ? "Fart nu" : "Snit"}</small><span class="t3">${t.nu !== undefined ? num(t.nu) : num(t.snit, t.snit < 10 ? 1 : 0)} km/t</span></div>${t.puls ? `<div><small>Puls</small>${num(t.puls)}</div>` : `<div><small>Top</small><span class="t4">${num(t.top)} km/t</span></div>`}</div>${t.ur ? `<div class="hint" style="margin:-3px 2px 11px">Top ${num(t.top)} km/t${t.pmax ? ` · højeste puls ${num(t.pmax)}` : ""}${t.op ? ` · ${num(t.op)} m op` : ""}${t.kcal ? ` · ${num(t.kcal)} kcal` : ""}</div>` : ""}`; }
+    _nuTal(a) { const P = this._P || [], t = tal(P, a.start, Date.now()), V = this._V; if (V && P.length >= V.n) { const R2 = P.filter((p) => p[2] >= V.t); t.m = V.m + laengde(R2); } return t; }
     _nuFart() { const s = this._fin[this._fin.length - 1]; if (this._fart != null && s && Date.now() - s[2] < 15000) return this._fart; const P = this._P || []; if (P.length < 2) return 0; const a = P[P.length - 2], b = P[P.length - 1]; return Date.now() - (b[5] || b[2]) > 42e4 || b[5] ? 0 : dist(a, b) / Math.max(1, (b[2] - (a[5] || a[2])) / 1000) * 3.6; }
-    _talOpd() { const B = this._ui.bund, a = this._d.aktiv; if (!a || this._vist || !B.querySelector(".t1")) return; const t = tal(this._P || [], a.start, Date.now()), S = (q, v) => { const e = B.querySelector(q); if (e && e.textContent !== v) e.textContent = v; }; S(".t1", varig(t.tid)); S(".t2", km(t.m)); S(".t3", num(this._nuFart()) + " km/t"); S(".t4", num(t.top) + " km/t"); this._status(); }
+    _talOpd() { const B = this._ui.bund, a = this._d.aktiv; if (!a || this._vist || !B.querySelector(".t1")) return; const t = this._nuTal(a), S = (q, v) => { const e = B.querySelector(q); if (e && e.textContent !== v) e.textContent = v; }; S(".t1", varig(t.tid)); S(".t2", km(t.m)); S(".t3", num(this._nuFart()) + " km/t"); S(".t4", num(t.top) + " km/t"); this._status(); }
     _status() {
       const e = this._ui.bund.querySelector(".hint"), a = this._d && this._d.aktiv; if (!e || !a) return; const s = this._nu(), al = s ? Math.max(0, Math.round((Date.now() - s[2]) / 1000)) : null, sid = al == null ? "" : al < 60 ? "lige nu" : `for ${Math.round(al / 60)} min siden`;
-      const t = this._w != null && this._gpsOk ? `Præcis GPS er på (±${s ? Math.round(s[3]) : "?"} m), mens siden er åben.` : this._erTelefon() && this._gpsFejl === 1 ? "Telefonen gav ikke lov til præcis GPS. Ruten tegnes af positionen, som appen sender cirka hvert 5. minut." : this._erTelefon() && this._w != null ? "Finder præcis GPS …" : `Sidste position: ${sid}. Åbn siden på telefonen for en mere præcis rute.`; if (e.textContent !== t) e.textContent = t;
+      const t = this._w != null && this._gpsOk ? `Præcis GPS er på (±${s ? Math.round(s[3]) : "?"} m), mens siden er åben.` : this._erTelefon() && this._gpsFejl === 1 ? "Telefonen gav ikke lov til præcis GPS. Ruten tegnes af positionen, som appen sender cirka hvert 5. minut." : this._erTelefon() && this._w != null ? "Finder præcis GPS …" : `Sidste position: ${sid}. Åbn siden på telefonen for en mere præcis rute.`; const u = t + (this._vejFejl ? " Vejene kunne ikke hentes lige nu; ruten rettes ind, når der er forbindelse." : ""); if (e.textContent !== u) e.textContent = u;
     }
     _tegnUi() {
       const B = this._ui.bund, d = this._d, a = d.aktiv, v = this._vist; let h;
-      if (v) h = `<div class="top"><ha-icon icon="${v.ur ? type(v.ur)[1] : "mdi:map-marker-path"}"></ha-icon>${v.ur ? type(v.ur)[2] : esc(dag(v.start))}<small>${v.ur ? esc(dag(v.start)) + (aar(v.start)) + " " : ""}${hm(v.start)}–${hm(v.slut)}</small></div>${this._boks({ ...v, tid: v.slut - v.start })}<div class="knap"><button class="graa" data-k="luk"><ha-icon icon="mdi:arrow-left"></ha-icon>Tilbage</button></div><div class="lidt">${v.ur ? "" : `<button data-k="vej" class="${this._vejOn ? "on" : ""}"><ha-icon icon="mdi:road-variant"></ha-icon>Følg vejene</button>`}<button class="fare ${this._slet ? "ja" : ""}" data-k="slet"><ha-icon icon="mdi:trash-can-outline"></ha-icon>${this._slet ? (v.ur ? "Tryk igen for at skjule" : "Tryk igen for at slette") : v.ur ? "Skjul turen" : "Slet turen"}</button></div>`;
-      else if (a) h = `<div class="top"><i class="prik"></i>Sporer din rute<small>Startet ${esc(dag(a.start)).toLowerCase()} ${hm(a.start)}</small></div>${this._boks({ ...tal(this._P || [], a.start, Date.now()), nu: this._nuFart() })}<div class="knap">${this._stop ? `<button class="graa" data-k="nej">Fortsæt</button><button class="stop" data-k="ja"><ha-icon icon="mdi:stop"></ha-icon>Ja, stop</button>` : `<button class="stop" data-k="stop"><ha-icon icon="mdi:stop"></ha-icon>Stop</button>`}</div><div class="lidt"><button data-k="vej" class="${this._vejOn ? "on" : ""}"><ha-icon icon="mdi:road-variant"></ha-icon>Følg vejene</button></div><div class="hint"></div>`;
+      if (v) h = `<div class="top"><ha-icon icon="${v.ur ? type(v.ur)[1] : "mdi:map-marker-path"}"></ha-icon>${v.ur ? type(v.ur)[2] : esc(dag(v.start))}<small>${v.ur ? esc(dag(v.start)) + (aar(v.start)) + " " : ""}${hm(v.start)}–${hm(v.slut)}</small></div>${this._boks({ ...v, tid: v.slut - v.start })}<div class="knap"><button class="graa" data-k="luk"><ha-icon icon="mdi:arrow-left"></ha-icon>Tilbage</button></div><div class="lidt"><button class="fare ${this._slet ? "ja" : ""}" data-k="slet"><ha-icon icon="mdi:trash-can-outline"></ha-icon>${this._slet ? (v.ur ? "Tryk igen for at skjule" : "Tryk igen for at slette") : v.ur ? "Skjul turen" : "Slet turen"}</button></div>${this._note ? `<div class="hint">${esc(this._note)}</div>` : ""}`;
+      else if (a) h = `<div class="top"><i class="prik"></i>Sporer din rute<small>Startet ${esc(dag(a.start)).toLowerCase()} ${hm(a.start)}</small></div>${this._boks({ ...this._nuTal(a), nu: this._nuFart() })}<div class="knap">${this._stop ? `<button class="graa" data-k="nej">Fortsæt</button><button class="stop" data-k="ja"><ha-icon icon="mdi:stop"></ha-icon>Ja, stop</button>` : `<button class="stop" data-k="stop"><ha-icon icon="mdi:stop"></ha-icon>Stop</button>`}</div><div class="hint"></div>`;
       else h = `<div class="knap"><button class="start" data-k="start"><ha-icon icon="mdi:play"></ha-icon>Start tracking</button>${this._liste || d.ture.length + this._ur.ture.length ? `<button class="graa" style="flex:.7" data-k="liste"><ha-icon icon="mdi:history"></ha-icon>Ture (${d.ture.length + this._ur.ture.length})</button>` : ""}</div>${this._gTxt ? `<div class="hint">${esc(this._gTxt)}</div>` : ""}${this._liste ? `<div class="lidt fil">${[["", "Alle"], ["tlf", "Telefon"], ["ur", "Garmin"]].map(([k, n]) => `<button data-f="${k}" class="${(this._filter || "") === k ? "on" : ""}">${n}</button>`).join("")}<button data-k="ny" title="Hent nye ture fra Garmin" style="flex:.45"><ha-icon icon="mdi:refresh"></ha-icon></button></div><div class="ture">${this._alle().map((t) => `<button class="tur" data-t="${t.id}"><ha-icon icon="${t.ur ? type(t.ur)[1] : "mdi:cellphone-marker"}"></ha-icon><span><b>${t.ur ? type(t.ur)[2] : esc(dag(t.start))}</b><small>${t.ur ? esc(dag(t.start)) + aar(t.start) + " · " : ""}${hm(t.start)}–${hm(t.slut)}</small></span><span><b>${km(t.m)}</b><small>${varig(t.slut - t.start)}</small></span></button>`).join("") || `<div class="hint">Ingen ture her endnu.</div>`}</div>` : d.ture.length ? "" : `<div class="hint">Tryk Start, når du tager af sted, og Stop, når du er fremme. Du må gerne lukke appen undervejs.</div>`}`;
       B.innerHTML = h; B.querySelectorAll("[data-t]").forEach((b) => (b.onclick = () => this._visTur(this._alle().find((t) => t.id === b.dataset.t)))); B.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => { this._filter = b.dataset.f; this._tegnUi(); }));
-      const K = { start: () => this._begynd(), stop: () => { this._stop = true; this._tegnUi(); }, nej: () => { this._stop = false; this._tegnUi(); }, ja: (b) => { this._stop = false; b.textContent = "Gemmer …"; b.disabled = true; this._afslut(); }, liste: () => { this._liste = !this._liste; this._tegnUi(); }, ny: () => this._garmin(true).catch((e) => this._fejl(e.message)), luk: () => { this._liste = !this._d.aktiv && this._d.ture.length + this._ur.ture.length > 1; this._lukTur(); }, slet: () => { if (this._slet) this._sletTur().catch((e) => this._fejl(e.message)); else { this._slet = true; this._tegnUi(); } },
-        vej: async () => { this._vejOn = !this._vejOn; this._tegnUi(); const P = this._P || []; if (!this._vejOn) this._streg(P); else { const G = await vej(P); if (this._P === P && this._vejOn) this._streg(G, P); } } };
+      const K = { start: () => this._begynd(), stop: () => { this._stop = true; this._tegnUi(); }, nej: () => { this._stop = false; this._tegnUi(); }, ja: (b) => { this._stop = false; b.textContent = "Gemmer …"; b.disabled = true; this._afslut(); }, liste: () => { this._liste = !this._liste; this._tegnUi(); }, ny: () => this._garmin(true).catch((e) => this._fejl(e.message)), luk: () => { this._liste = !this._d.aktiv && this._d.ture.length + this._ur.ture.length > 1; this._lukTur(); }, slet: () => { if (this._slet) this._sletTur().catch((e) => this._fejl(e.message)); else { this._slet = true; this._tegnUi(); } } };
       B.querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => K[b.dataset.k](b))); this._status();
     }
   }
   if (!customElements.get("hjem-rute-card")) customElements.define("hjem-rute-card", Rute);
-  window.hjemRuteTest = { flet, tal, tynd };
+  window.hjemRuteTest = { flet, tal, tynd, vej, laengde };
   (window.customCards = window.customCards || []).push({ type: "hjem-rute-card", name: "Min rute", description: "Start og stop sporing af telefonen" }); console.info("hjem-rute " + VERSION);
 })();

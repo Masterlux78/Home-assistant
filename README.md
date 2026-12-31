@@ -223,4 +223,4 @@ Ser hvert halve minut på et Reolink-kamera (hvert andet sekund, mens der er bev
 
 ## Min rute (`dist/hjem-rute.js`)
 
-`custom:hjem-rute-card` – start og stop sporing af telefonen og se ruten på et kort. Fletter Home Assistants egen historik for `person.thomas` med præcis GPS, mens siden er åben på telefonen. Ture gemmes pr. bruger i Home Assistant. Garmin-aktiviteter hentes automatisk ind som ture via `garmin_connect`. "Følg vejene" bruger den offentlige OSRM-tjeneste og er slået fra som standard.
+`custom:hjem-rute-card` – start og stop sporing af telefonen og se ruten på et kort. Fletter Home Assistants egen historik for `person.thomas` med præcis GPS, mens siden er åben på telefonen. Ture gemmes pr. bruger i Home Assistant. Garmin-aktiviteter hentes automatisk ind som ture via `garmin_connect`. Ruten rettes altid ind efter veje og stier via routing.openstreetmap.de (gang, cykel og bil); punkterne sendes derfor dertil.
