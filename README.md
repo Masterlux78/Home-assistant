@@ -220,3 +220,7 @@ entity: sensor.skraafoto
 ### Bil i carporten (`custom_components/bil_carport`)
 
 Ser hvert halve minut på et Reolink-kamera (hvert andet sekund, mens der er bevægelse) og melder `binary_sensor.bil_i_carporten` med `sidst_ud` og `sidst_ind`. Billederne bliver i Home Assistant. Hjem verden kører turen i 3D og viser filmen fra kameraets egne optagelser. `bil_carport.saet` retter den, hvis den tager fejl.
+
+## Min rute (`dist/hjem-rute.js`)
+
+`custom:hjem-rute-card` – start og stop sporing af telefonen og se ruten på et kort. Fletter Home Assistants egen historik for `person.thomas` med præcis GPS, mens siden er åben på telefonen. Ture gemmes pr. bruger i Home Assistant. "Følg vejene" bruger den offentlige OSRM-tjeneste og er slået fra som standard.
