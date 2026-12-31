@@ -2,7 +2,7 @@
    To kilder flettes: Home Assistants egen historik for telefonen (cirka hvert 5. minut under kørsel, også når appen er lukket)
    og præcis GPS fra telefonen, mens siden er åben. Ture gemmes pr. bruger i Home Assistant. Kort: type: custom:hjem-rute-card */
 (() => {
-  const VERSION = "1.2.0", R = 6371008.8, D = Math.PI / 180, KEY = "hjem-rute";
+  const VERSION = "1.2.1", R = 6371008.8, D = Math.PI / 180, KEY = "hjem-rute";
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const num = (v, n = 0) => (isFinite(v) ? (+v).toFixed(n).replace(".", ",") : "–"), p2 = (n) => String(n).padStart(2, "0");
   const hm = (t) => { const d = new Date(t); return p2(d.getHours()) + ":" + p2(d.getMinutes()); };
@@ -56,14 +56,19 @@
     }
     return null;
   }
-  async function langsSpor(S, m) {   // tæt GPS: læg sporet på den vej eller sti, det passer bedst med
-    const T = [S[0]]; for (let i = 1; i < S.length; i++) if (dist(T[T.length - 1], S[i]) >= (m === "car" ? 35 : 14) || i === S.length - 1) T.push(S[i]); if (T.length < 2) return S.map((p) => [p[0], p[1]]); let ud = [];
-    for (let i = 0; i < T.length - 1; i += 80) {
-      const C = T.slice(i, i + 81), raa = laengde(C); let G = null;
-      const j = await osrm(`routed-${m}/match/v1/driving/${kk(C)}?overview=full&geometries=geojson&gaps=ignore&tidy=true&radiuses=${C.map((p) => Math.round(Math.min(45, Math.max(12, p[3] * 1.3)))).join(";")}`);
-      if (j.code === "Ok" && j.matchings.length) { const g = j.matchings.flatMap((x) => x.geometry.coordinates.map(ll)), l = laengde(g); if (j.matchings.length <= 2 && l < raa * 1.5 + 60 && l > raa * 0.55 - 30) G = g; }
-      if (!G) { const N = [C[0]]; C.forEach((p, n) => { if (dist(N[N.length - 1], p) >= 110 || n === C.length - 1) N.push(p); }); G = N.length > 1 ? await langsRute(N, m) : null; if (G && laengde(G) > raa * 1.8 + 150) G = null; }
-      ud = saml(ud, G || C.map((p) => [p[0], p[1]]), 40);
+  function fraLinje(p, G) {   // meter fra et punkt til en linje
+    const k = Math.cos(p[0] * D), M = D * R; let b = 1e12; for (let i = 1; i < G.length; i++) { const ax = (G[i - 1][1] - p[1]) * k * M, ay = (G[i - 1][0] - p[0]) * M, x = (G[i][1] - G[i - 1][1]) * k * M, y = (G[i][0] - G[i - 1][0]) * M, l = x * x + y * y, t = l ? Math.max(0, Math.min(1, -(ax * x + ay * y) / l)) : 0, d = (ax + x * t) ** 2 + (ay + y * t) ** 2; if (d < b) b = d; } return Math.sqrt(b);
+  }
+  async function langsSpor(S, m) {   // tæt GPS: find vejen mellem få punkter, og tilføj kun flere, hvor den afviger fra sporet
+    const T = [S[0]]; for (let i = 1; i < S.length; i++) if (dist(T[T.length - 1], S[i]) >= (m === "car" ? 30 : 12) || i === S.length - 1) T.push(S[i]); if (T.length < 2) return S.map((p) => [p[0], p[1]]); let ud = [];
+    for (let i = 0; i < T.length - 1; i += 150) {
+      const C = T.slice(i, i + 151), raa = laengde(C), W = new Set(tynd(C, m === "car" ? 90 : 55).map((p) => C.indexOf(p))), ban = new Set(); let bedst = null, bs = 1e12;
+      if (raa < 25) { ud = saml(ud, C.map((p) => [p[0], p[1]]), 0); continue; }
+      for (let o = 0; o < 7; o++) {
+        const V = [...W].sort((a, b) => a - b), G = await langsRute(V.map((x) => C[x]), m); if (!G || G.length < 2) break; const A = C.map((p) => fraLinje(p, G)), l = laengde(G), sc = A.reduce((a, b) => a + Math.min(b, 150), 0) / A.length + Math.max(0, l / raa - 1.15) * 90; if (sc < bs - 0.5) { bs = sc; bedst = G; }
+        const N = A.map((d, x) => [d, x]).filter(([d, x]) => d > Math.max(20, C[x][3] * 1.1) && !W.has(x) && !ban.has(x)).sort((a, b) => b[0] - a[0]), nye = []; for (const [, x] of N) { if (nye.length === 3) break; if ([...W, ...nye].every((y) => dist(C[x], C[y]) > (m === "car" ? 70 : 35))) nye.push(x); else ban.add(x); } if (!nye.length) break; nye.forEach((x) => W.add(x));
+      }
+      ud = saml(ud, bedst || C.map((p) => [p[0], p[1]]), 40);
     }
     return ud;
   }
@@ -226,7 +231,7 @@
     _nuFart() { const s = this._fin[this._fin.length - 1]; if (this._fart != null && s && Date.now() - s[2] < 15000) return this._fart; const P = this._P || []; if (P.length < 2) return 0; const a = P[P.length - 2], b = P[P.length - 1]; return Date.now() - (b[5] || b[2]) > 42e4 || b[5] ? 0 : dist(a, b) / Math.max(1, (b[2] - (a[5] || a[2])) / 1000) * 3.6; }
     _talOpd() { const B = this._ui.bund, a = this._d.aktiv; if (!a || this._vist || !B.querySelector(".t1")) return; const t = this._nuTal(a), S = (q, v) => { const e = B.querySelector(q); if (e && e.textContent !== v) e.textContent = v; }; S(".t1", varig(t.tid)); S(".t2", km(t.m)); S(".t3", num(this._nuFart()) + " km/t"); S(".t4", num(t.top) + " km/t"); this._status(); }
     _status() {
-      const e = this._ui.bund.querySelector(".hint"), a = this._d && this._d.aktiv; if (!e || !a) return; const s = this._nu(), al = s ? Math.max(0, Math.round((Date.now() - s[2]) / 1000)) : null, sid = al == null ? "" : al < 60 ? "lige nu" : `for ${Math.round(al / 60)} min siden`;
+      const e = this._ui.bund.querySelector(".hint"), a = this._d && this._d.aktiv; if (!e || !a || this._vist) return; const s = this._nu(), al = s ? Math.max(0, Math.round((Date.now() - s[2]) / 1000)) : null, sid = al == null ? "" : al < 60 ? "lige nu" : `for ${Math.round(al / 60)} min siden`;
       const t = this._w != null && this._gpsOk ? `Præcis GPS er på (±${s ? Math.round(s[3]) : "?"} m), mens siden er åben.` : this._erTelefon() && this._gpsFejl === 1 ? "Telefonen gav ikke lov til præcis GPS. Ruten tegnes af positionen, som appen sender cirka hvert 5. minut." : this._erTelefon() && this._w != null ? "Finder præcis GPS …" : `Sidste position: ${sid}. Åbn siden på telefonen for en mere præcis rute.`; const u = t + (this._vejFejl ? " Vejene kunne ikke hentes lige nu; ruten rettes ind, når der er forbindelse." : ""); if (e.textContent !== u) e.textContent = u;
     }
     _tegnUi() {
