@@ -2,7 +2,7 @@
    To kilder flettes: Home Assistants egen historik for telefonen (cirka hvert 5. minut under kørsel, også når appen er lukket)
    og præcis GPS fra telefonen, mens siden er åben. Ture gemmes pr. bruger i Home Assistant. Kort: type: custom:hjem-rute-card */
 (() => {
-  const VERSION = "1.2.2", R = 6371008.8, D = Math.PI / 180, KEY = "hjem-rute";
+  const VERSION = "1.2.3", R = 6371008.8, D = Math.PI / 180, KEY = "hjem-rute";
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const num = (v, n = 0) => (isFinite(v) ? (+v).toFixed(n).replace(".", ",") : "–"), p2 = (n) => String(n).padStart(2, "0");
   const hm = (t) => { const d = new Date(t); return p2(d.getHours()) + ":" + p2(d.getMinutes()); };
@@ -59,31 +59,36 @@
   function fraLinje(p, G) {   // meter fra et punkt til en linje
     const k = Math.cos(p[0] * D), M = D * R; let b = 1e12; for (let i = 1; i < G.length; i++) { const ax = (G[i - 1][1] - p[1]) * k * M, ay = (G[i - 1][0] - p[0]) * M, x = (G[i][1] - G[i - 1][1]) * k * M, y = (G[i][0] - G[i - 1][0]) * M, l = x * x + y * y, t = l ? Math.max(0, Math.min(1, -(ax * x + ay * y) / l)) : 0, d = (ax + x * t) ** 2 + (ay + y * t) ** 2; if (d < b) b = d; } return Math.sqrt(b);
   }
-  async function langsSpor(S, m) {   // tæt GPS: find vejen mellem få punkter, og tilføj kun flere, hvor den afviger fra sporet
+  async function bedsteVej(C, m) {   // find vejen mellem få punkter, og tilføj kun flere, hvor den afviger fra sporet
+    const raa = laengde(C), W = new Set(tynd(C, m === "car" ? 90 : 45).map((p) => C.indexOf(p))), ban = new Set(); let G0 = null, bs = 1e12;
+    for (let o = 0; o < 8; o++) {
+      const V = [...W].sort((a, b) => a - b), G = await langsRute(V.map((x) => C[x]), m); if (!G || G.length < 2) break; const A = C.map((p) => fraLinje(p, G)), T = fyld(G, 25), B = T.map((p) => Math.min(200, fraLinje(p, C))), l = laengde(G), sc = A.reduce((a, b) => a + Math.min(b, 200), 0) / A.length + B.reduce((a, b) => a + b, 0) / B.length + Math.max(0, l / raa - 1.12) * 90; if (sc < bs - 0.5) { bs = sc; G0 = G; }
+      const N = A.map((d, x) => [d, x]).filter(([d, x]) => d > Math.max(18, C[x][3] * 1.1) && !W.has(x) && !ban.has(x)).sort((a, b) => b[0] - a[0]), nye = []; for (const [, x] of N) { if (nye.length === 3) break; if ([...W, ...nye].every((y) => dist(C[x], C[y]) > (m === "car" ? 70 : 35))) nye.push(x); else ban.add(x); } if (!nye.length) break; nye.forEach((x) => W.add(x));
+    }
+    return { G: G0, s: bs };
+  }
+  async function langsSpor(S, m) {   // tæt GPS
     const T = [S[0]]; for (let i = 1; i < S.length; i++) if (dist(T[T.length - 1], S[i]) >= (m === "car" ? 30 : 12) || i === S.length - 1) T.push(S[i]); if (T.length < 2) return S.map((p) => [p[0], p[1]]); let ud = [];
     for (let i = 0; i < T.length - 1; i += 150) {
-      const C = T.slice(i, i + 151), raa = laengde(C), W = new Set(tynd(C, m === "car" ? 90 : 55).map((p) => C.indexOf(p))), ban = new Set(); let bedst = null, bs = 1e12;
-      if (raa < 25) { ud = saml(ud, C.map((p) => [p[0], p[1]]), 0); continue; }
-      for (let o = 0; o < 7; o++) {
-        const V = [...W].sort((a, b) => a - b), G = await langsRute(V.map((x) => C[x]), m); if (!G || G.length < 2) break; const A = C.map((p) => fraLinje(p, G)), l = laengde(G), sc = A.reduce((a, b) => a + Math.min(b, 150), 0) / A.length + Math.max(0, l / raa - 1.15) * 90; if (sc < bs - 0.5) { bs = sc; bedst = G; }
-        const N = A.map((d, x) => [d, x]).filter(([d, x]) => d > Math.max(20, C[x][3] * 1.1) && !W.has(x) && !ban.has(x)).sort((a, b) => b[0] - a[0]), nye = []; for (const [, x] of N) { if (nye.length === 3) break; if ([...W, ...nye].every((y) => dist(C[x], C[y]) > (m === "car" ? 70 : 35))) nye.push(x); else ban.add(x); } if (!nye.length) break; nye.forEach((x) => W.add(x));
-      }
-      ud = saml(ud, bedst || C.map((p) => [p[0], p[1]]), 40);
+      const C = T.slice(i, i + 151), raa = C.map((p) => [p[0], p[1]]); if (laengde(C) < 25) { ud = saml(ud, raa, 0); continue; }
+      let b = await bedsteVej(C, m); if (m !== "foot" && b.s > 16) { const f = await bedsteVej(C, "foot"); if (f.s < b.s - 3) b = f; }   // stier og ensrettede veje, hvor cyklen godt måtte køre
+      ud = saml(ud, b.G && b.s < 45 ? b.G : raa, 40);
     }
     return ud;
   }
   /* klip sløjfer væk, som vejsøgningen har fundet på: ruten kommer tilbage til samme sted, uden at der er en eneste måling undervejs */
+  function fyld(P, m) { const ud = [P[0]]; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], n = Math.ceil(dist(a, b) / m); for (let k = 1; k < n; k++) ud.push(a.map((v, x) => (x < 3 ? v + (b[x] - v) * k / n : a[x])).slice(0, 5)); ud.push(b); } return ud; }
   function udenSloejfer(G, P) {
-    if (G.length < 4) return G; const T = [G[0]]; for (let i = 1; i < G.length; i++) { const a = G[i - 1], b = G[i], d = dist(a, b), n = d > 400 ? 1 : Math.ceil(d / 18); for (let k = 1; k <= n; k++) T.push(n === 1 ? b : [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
+    if (G.length < 4) return G; P = P.reduce((A, p, i) => { const q = P[i - 1]; if (q && q[4] && p[4] && dist(q, p) < 400) A.push(...fyld([q, p], 20).slice(1)); else A.push(p); return A; }, []); const T = [G[0]]; for (let i = 1; i < G.length; i++) { const a = G[i - 1], b = G[i], d = dist(a, b), n = d > 400 ? 1 : Math.ceil(d / 18); for (let k = 1; k <= n; k++) T.push(n === 1 ? b : [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
     const L = [0]; for (let i = 1; i < T.length; i++) L.push(L[i - 1] + dist(T[i - 1], T[i])); const ud = [];
     for (let i = 0; i < T.length; i++) {
       ud.push(T[i]); let hop = 0; for (let j = i + 1; j < T.length && L[j] - L[i] < 3200; j++) if (L[j] - L[i] > 120 && dist(T[i], T[j]) < 16) hop = j;
-      if (hop) { const I = []; for (let k = i + 1; k < hop; k++) if (dist(T[k], T[i]) > 55) I.push(T[k]); if (I.length && !P.some((p) => dist(p, T[i]) > 60 && dist(p, T[i]) < 3300 && I.some((q) => dist(p, q) < 50))) i = hop - 1; }
+      if (hop) { const I = []; for (let k = i + 1; k < hop; k++) if (dist(T[k], T[i]) > 55) I.push(T[k]); if (I.length && !P.some((p) => dist(p, T[i]) > 45 && dist(p, T[i]) < 3300 && I.some((q) => dist(p, q) < 50))) i = hop - 1; }
     }
     return tynd(ud, 1.2);
   }
   async function vej(P, fast) {
-    const n = P.length; if (n < 2) return P.map((p) => [p[0], p[1]]); const A = [];
+    const n = P.length; if (n < 2) return P.map((p) => [p[0], p[1]]); if (fast) { const F = fyld(P, 20), Q = await langsSpor(F, fast); return udenSloejfer(Q, F); } const A = [];
     for (let i = 1; i < n; i++) { const a = P[i - 1], b = P[i], d = dist(a, b), dt = (b[2] - (a[5] || a[2])) / 1000, v = dt > 0 ? d / dt * 3.6 : 0; A.push({ k: v > 170 && d > 3000 ? "luft" : (a[4] && b[4] && d < 400) || d < 60 ? "tæt" : "spredt", v }); }
     if (!fast) A.forEach((x, i) => { const F = A.slice(Math.max(0, i - 6), i + 7).filter((y) => y.k === x.k).map((y) => y.v).sort((a, b) => a - b), v = x.k === "tæt" ? F[Math.floor(F.length * 0.7)] : x.v; x.m = v < 7.5 ? "foot" : x.k === "tæt" && v < 21 ? "bike" : "car"; });
     let ud = []; for (let i = 0; i < A.length;) {
