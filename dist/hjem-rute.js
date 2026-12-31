@@ -2,7 +2,7 @@
    To kilder flettes: Home Assistants egen historik for telefonen (cirka hvert 5. minut under kørsel, også når appen er lukket)
    og præcis GPS fra telefonen, mens siden er åben. Ture gemmes pr. bruger i Home Assistant. Kort: type: custom:hjem-rute-card */
 (() => {
-  const VERSION = "1.2.1", R = 6371008.8, D = Math.PI / 180, KEY = "hjem-rute";
+  const VERSION = "1.2.2", R = 6371008.8, D = Math.PI / 180, KEY = "hjem-rute";
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const num = (v, n = 0) => (isFinite(v) ? (+v).toFixed(n).replace(".", ",") : "–"), p2 = (n) => String(n).padStart(2, "0");
   const hm = (t) => { const d = new Date(t); return p2(d.getHours()) + ":" + p2(d.getMinutes()); };
@@ -27,7 +27,7 @@
     return ud;
   }
   function tal(P, start, slut) {
-    let m = 0, top = 0, koer = 0, j = 0; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], d = dist(a, b), dt = (b[2] - (a[5] || a[2])) / 1000, dt2 = Math.max(1, dt); m += d; const v = d / dt2 * 3.6; while (j < i - 1 && b[2] - P[j + 1][2] >= 5000) j++; const w = (b[2] - (P[j][5] || P[j][2])) / 1000, vt = dist(P[j], b) / w * 3.6; if (w >= 5 && vt > top && vt < 1100) top = vt; if (v > 1.5) koer += dt2; }
+    let m = 0, top = 0, koer = 0, j = 0; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], d = dist(a, b), dt = (b[2] - (a[5] || a[2])) / 1000, dt2 = Math.max(1, dt); m += d; const v = d / dt2 * 3.6; while (j < i - 1 && b[2] - P[j + 1][2] >= 12000) j++; const w = (b[2] - (P[j][5] || P[j][2])) / 1000, vt = dist(P[j], b) / w * 3.6; if (w >= 12 && vt > top && vt < 1100) top = vt; if (v > 1.5) koer += dt2; }
     return { m, top, koer: koer * 1000, snit: koer > 20 ? m / koer * 3.6 : 0, tid: slut - start };
   }
   /* Douglas-Peucker, så gemte ture ikke fylder */
@@ -72,6 +72,16 @@
     }
     return ud;
   }
+  /* klip sløjfer væk, som vejsøgningen har fundet på: ruten kommer tilbage til samme sted, uden at der er en eneste måling undervejs */
+  function udenSloejfer(G, P) {
+    if (G.length < 4) return G; const T = [G[0]]; for (let i = 1; i < G.length; i++) { const a = G[i - 1], b = G[i], d = dist(a, b), n = d > 400 ? 1 : Math.ceil(d / 18); for (let k = 1; k <= n; k++) T.push(n === 1 ? b : [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
+    const L = [0]; for (let i = 1; i < T.length; i++) L.push(L[i - 1] + dist(T[i - 1], T[i])); const ud = [];
+    for (let i = 0; i < T.length; i++) {
+      ud.push(T[i]); let hop = 0; for (let j = i + 1; j < T.length && L[j] - L[i] < 3200; j++) if (L[j] - L[i] > 120 && dist(T[i], T[j]) < 16) hop = j;
+      if (hop) { const I = []; for (let k = i + 1; k < hop; k++) if (dist(T[k], T[i]) > 55) I.push(T[k]); if (I.length && !P.some((p) => dist(p, T[i]) > 60 && dist(p, T[i]) < 3300 && I.some((q) => dist(p, q) < 50))) i = hop - 1; }
+    }
+    return tynd(ud, 1.2);
+  }
   async function vej(P, fast) {
     const n = P.length; if (n < 2) return P.map((p) => [p[0], p[1]]); const A = [];
     for (let i = 1; i < n; i++) { const a = P[i - 1], b = P[i], d = dist(a, b), dt = (b[2] - (a[5] || a[2])) / 1000, v = dt > 0 ? d / dt * 3.6 : 0; A.push({ k: v > 170 && d > 3000 ? "luft" : (a[4] && b[4] && d < 400) || d < 60 ? "tæt" : "spredt", v }); }
@@ -81,7 +91,7 @@
       const S = P.slice(i, e + 2).map((p) => p.slice()), m = fast || A[i].m; if (ud.length) { const l = ud[ud.length - 1]; if (dist(l, S[0]) < 120) { S[0][0] = l[0]; S[0][1] = l[1]; } }
       const G = A[i].k === "luft" ? null : A[i].k === "tæt" ? await langsSpor(S, m) : await langsRute(S, m); ud = saml(ud, G || S.map((p) => [p[0], p[1]]), 60); i = e + 1;
     }
-    return ud;
+    return udenSloejfer(ud, P);
   }
   const paaVej = (u) => (!u ? null : /e_bike|cycl|bik/.test(u) ? "bike" : /run|walk|hik/.test(u) ? "foot" : /swim|golf|sail|boat|kayak|row|ski/.test(u) ? "nej" : null);
   const TYPE = [[/e_bike|cycl|bik/, "mdi:bike", "Cykeltur"], [/run/, "mdi:run", "Løbetur"], [/walk|hik/, "mdi:walk", "Gåtur"], [/swim/, "mdi:swim", "Svømning"], [/golf/, "mdi:golf", "Golf"], [/sail|boat|kayak|row/, "mdi:sail-boat", "På vandet"]];
