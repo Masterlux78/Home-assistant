@@ -2,12 +2,13 @@
    To kilder flettes: Home Assistants egen historik for telefonen (cirka hvert 5. minut under kørsel, også når appen er lukket)
    og præcis GPS fra telefonen, mens siden er åben. Ture gemmes pr. bruger i Home Assistant. Kort: type: custom:hjem-rute-card */
 (() => {
-  const VERSION = "1.0.1", R = 6371008.8, D = Math.PI / 180, KEY = "hjem-rute";
+  const VERSION = "1.1.0", R = 6371008.8, D = Math.PI / 180, KEY = "hjem-rute";
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const num = (v, n = 0) => (isFinite(v) ? (+v).toFixed(n).replace(".", ",") : "–"), p2 = (n) => String(n).padStart(2, "0");
   const hm = (t) => { const d = new Date(t); return p2(d.getHours()) + ":" + p2(d.getMinutes()); };
   const DAGE = ["søn", "man", "tir", "ons", "tor", "fre", "lør"], MDR = ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
   const dag = (t) => { const d = new Date(t), n = new Date(); if (d.toDateString() === n.toDateString()) return "I dag"; n.setDate(n.getDate() - 1); if (d.toDateString() === n.toDateString()) return "I går"; return `${DAGE[d.getDay()]} ${d.getDate()}. ${MDR[d.getMonth()]}`; };
+  const aar = (t) => { const y = new Date(t).getFullYear(); return y === new Date().getFullYear() ? "" : " " + y; };
   const varig = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? `${h}:${p2(m)}:${p2(s % 60)}` : `${m}:${p2(s % 60)}`; };
   const km = (m) => (m < 1000 ? `${Math.round(m)} m` : `${num(m / 1000, m < 1e5 ? 1 : 0)} km`);
   const dist = (a, b) => { const x = (b[1] - a[1]) * D * Math.cos((a[0] + b[0]) * D / 2), y = (b[0] - a[0]) * D; return Math.hypot(x, y) * R; };
@@ -48,12 +49,17 @@
     return ud;
   }
 
+  const TYPE = [[/e_bike|cycl|bik/, "mdi:bike", "Cykeltur"], [/run/, "mdi:run", "Løbetur"], [/walk|hik/, "mdi:walk", "Gåtur"], [/swim/, "mdi:swim", "Svømning"], [/golf/, "mdi:golf", "Golf"], [/sail|boat|kayak|row/, "mdi:sail-boat", "På vandet"]];
+  const type = (t) => TYPE.find((x) => x[0].test(t || "")) || [0, "mdi:watch", "Aktivitet"];
+  const gpx = (t) => { const X = new DOMParser().parseFromString(t, "text/xml"), T = (e, n) => { const q = e.getElementsByTagNameNS("*", n)[0]; return q ? q.textContent : null; }; return [...X.getElementsByTagNameNS("*", "trkpt")].map((e) => [+e.getAttribute("lat"), +e.getAttribute("lon"), Date.parse(T(e, "time")) || 0, 5, 1]).filter((p) => isFinite(p[0]) && isFinite(p[1]) && (p[0] || p[1])); };
+
   class Rute extends HTMLElement {
-    setConfig(c) { this._c = { tracker: null, person: "person.thomas", ...c }; this.setAttribute("data-noglas", ""); this.style.cssText = "display:block;position:relative;height:calc(100dvh - var(--header-height,56px) - env(safe-area-inset-top,0px));background:#0b1016;overflow:hidden"; }
+    setConfig(c) { this._c = { tracker: null, person: "person.thomas", garmin: "sensor.last_activities", garmin_rute: "sensor.garmin_connect_last_activity_route", ...c }; this.setAttribute("data-noglas", ""); this.style.cssText = "display:block;position:relative;height:calc(100dvh - var(--header-height,56px) - env(safe-area-inset-top,0px));background:#0b1016;overflow:hidden"; }
     getCardSize() { return 12; }
     set hass(h) {
       this._hass = h; if (!this._go) { this._go = true; this._start().catch((e) => { this._fejl(e.message); }); return; }
       const s = h.states[this._id()], k = s && s.last_updated; if (k !== this._sidst) { this._sidst = k; if (this._klar) this._hent(); }
+      const u = h.states[this._c.garmin], q = u && u.last_updated; if (q !== this._gSidst && this._klar) { this._gSidst = q; this._garmin().catch(() => {}); }
     }
     _id() { return this._c.tracker || (this._hass.states[this._c.person] || { attributes: {} }).attributes.source || this._c.person; }
     connectedCallback() { if (this._klar) { this._map.invalidateSize(); this._gps(); this._tik(); } }
@@ -90,8 +96,9 @@
       this._ro = new ResizeObserver(() => map.invalidateSize()); this._ro.observe(this);
       const d = (await this._get(KEY)) || {}; this._d = { aktiv: d.aktiv || null, ture: d.ture || [] }; this._fin = []; this._grov = [];
       if (this._d.aktiv) { this._fin = (await this._get(KEY + "-live")) || []; try { const l = JSON.parse(localStorage.getItem(KEY + "-live") || "null"); if (l && l.id === this._d.aktiv.start) l.p.forEach((p) => { if (!this._fin.some((q) => q[2] === p[2])) this._fin.push(p); }); } catch (_) {} }
+      this._ur = (await this._get(KEY + "-garmin")) || { ture: [], skjult: [] };
       const s = this._pos(); map.setView(s ? [s[0], s[1]] : [56, 10.5], s ? 15 : 6); this._klar = true; this._sidst = (this._hass.states[this._id()] || {}).last_updated;
-      this._visMig(); this._foelg(true); await this._hent(true); this._gps(); this._tik(); this._tegnUi();
+      this._visMig(); this._foelg(true); await this._hent(true); this._gps(); this._tik(); this._tegnUi(); this._gSidst = (this._hass.states[this._c.garmin] || {}).last_updated; this._garmin().catch(() => {});
       document.addEventListener("visibilitychange", () => { if (!this.isConnected) return; if (document.hidden) this._gemLive(true); else { this._gps(); this._hent(); } });
     }
     _saetLag(v) { const m = this._map; Object.values(this._lag).forEach((l) => m.removeLayer(l)); this._lag[v].addTo(m).bringToBack(); this._lagNu = v; this._ui.map.classList.toggle("moerk", v === "kort"); this.shadowRoot.querySelector('[data-a="lag"]').classList.toggle("on", v === "sat"); try { localStorage.setItem("hjem-rute-lag", v); } catch (_) {} }
@@ -149,11 +156,36 @@
     }
     _animer(G) { const X = G.map((p) => [p[0], p[1]]), n = X.length; if (n < 3) return; const t = this._vist, t0 = performance.now() + 500, f = (now) => { if (this._vist !== t || this._vejOn) return; const k = Math.min(1, Math.max(0, (now - t0) / 1600)), e = 1 - (1 - k) ** 2, x = e * (n - 1), i = Math.floor(x), q = X.slice(0, i + 1); if (i < n - 1) q.push([X[i][0] + (X[i + 1][0] - X[i][0]) * (x - i), X[i][1] + (X[i + 1][1] - X[i][1]) * (x - i)]); this._line.setLatLngs(q); this._kant.setLatLngs(q); if (k < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); }
     _lukTur(stille) { this._vist = null; this._slet = false; this._streg([]); this._line.setLatLngs([]); this._kant.setLatLngs([]); if (!stille) { this._foelg(true); this._tegnUi(); if (this._d.aktiv) this._tegn(true); else this._tryk("mig"); } }
-    async _sletTur() { const t = this._vist; const d = { ...this._d, ture: this._d.ture.filter((x) => x.id !== t.id) }; await this._set(KEY, d); await this._set(KEY + "-" + t.id, null); this._d = d; this._liste = d.ture.length > 0; this._lukTur(); }
+    async _sletTur() { const t = this._vist; if (t.ur) { this._ur = { ture: this._ur.ture.filter((x) => x.id !== t.id), skjult: [...this._ur.skjult, t.gid] }; await this._set(KEY + "-garmin", this._ur); await this._set(KEY + "-" + t.id, null); this._liste = true; this._lukTur(); return; } const d = { ...this._d, ture: this._d.ture.filter((x) => x.id !== t.id) }; await this._set(KEY, d); await this._set(KEY + "-" + t.id, null); this._d = d; this._liste = d.ture.length + this._ur.ture.length > 0; this._lukTur(); }
+
+    /* Garmin-uret: ruterne hentes én gang som GPX i mappen garmin_activities (ikke offentlig) og gemmes som ture */
+    async _laes(id) {
+      const H = this._hass, W = (e, m) => H.callWS({ type: "supervisor/api", endpoint: e, method: m });
+      await H.callWS({ type: "call_service", domain: "garmin_connect", service: "download_activity", service_data: { activity_id: id, file_format: "gpx", overwrite: true }, return_response: true });
+      if (!this._ing) { const i = await W("/addons/core_configurator/info", "get"), s = await W("/ingress/session", "post"); document.cookie = `ingress_session=${s.session};path=/api/hassio_ingress/;SameSite=Strict${location.protocol === "https:" ? ";Secure" : ""}`; this._ing = i.ingress_url; }
+      const q = await fetch(this._ing + "api/file?filename=" + encodeURIComponent(`/homeassistant/garmin_activities/activity_${id}.gpx`)); if (!q.ok) { this._ing = null; throw new Error("fil " + q.status); } return gpx(await q.text());
+    }
+    async _garmin(tving) {
+      if (this._gKoer) return; const S = this._hass.states, u = S[this._c.garmin]; if (!u) return; this._gKoer = true;
+      try {
+        if (tving) { this._gTxt = "Henter fra Garmin …"; this._tegnUi(); await this._hass.callService("homeassistant", "update_entity", { entity_id: [this._c.garmin, this._c.garmin_rute] }).catch(() => {}); await new Promise((k) => setTimeout(k, 2500)); }
+        const L = ((this._hass.states[this._c.garmin].attributes.last_activities) || []).filter((a) => a.hasPolyline && !this._ur.ture.some((t) => t.gid === a.activityId) && !this._ur.skjult.includes(a.activityId)); let n = 0, fejl = 0;
+        for (const a of L) {
+          this._gTxt = `Henter ture fra uret (${++n} af ${L.length}) …`; if (!this._vist) this._tegnUi(); let P = [];
+          try { P = await this._laes(a.activityId); } catch (e) { const g = S[this._c.garmin_rute], q = g && g.attributes; if (q && q.activity_name === a.activityName && L.filter((x) => x.activityName === a.activityName).length === 1 && Array.isArray(q.polyline)) P = q.polyline.map((p) => [p.lat, p.lon, 0, 5, 1]); }
+          if (P.length < 2) { fejl++; continue; }
+          const st = Date.parse(a.startTime), id = "g" + a.activityId, G = tynd(P, 3).map((p) => [+p[0].toFixed(5), +p[1].toFixed(5), p[2], p[3], 1]);
+          await this._set(KEY + "-" + id, G); this._ur.ture.push({ id, gid: a.activityId, ur: a.activityType || "?", navn: a.activityName, start: st, slut: st + (a.elapsedDuration || a.duration || 0) * 1000, m: Math.round(a.distance || 0), snit: +((a.averageSpeed || 0) * 3.6).toFixed(1), top: Math.round((a.maxSpeed || 0) * 3.6), puls: a.averageHR || null, pmax: a.maxHR || null, op: a.elevationGain == null ? null : Math.round(a.elevationGain), kcal: a.calories || null });
+          await this._set(KEY + "-garmin", this._ur);
+        }
+        this._gTxt = tving ? (L.length - fejl > 0 ? `${L.length - fejl} nye ture fra uret` : fejl ? "Garmin svarede ikke. Prøv igen om lidt." : "Der er ingen nye ture på Garmin") : ""; if (tving) setTimeout(() => { this._gTxt = ""; if (!this._vist) this._tegnUi(); }, 4000);
+      } finally { this._gKoer = false; if (!this._vist) this._tegnUi(); }
+    }
+    _alle() { const f = this._filter, t = (f === "ur" ? [] : this._d.ture).concat(f === "tlf" ? [] : this._ur.ture); return t.sort((a, b) => b.start - a.start); }
 
     /* panelet i bunden */
     _tik() { clearInterval(this._iv); let n = 0; this._iv = setInterval(() => { if (this._d && this._d.aktiv && !this._vist) { this._talOpd(); if (++n % 60 === 0) this._hent(); } }, 1000); }
-    _boks(t) { return `<div class="tal"><div><small>Tid</small><span class="t1">${varig(t.tid)}</span></div><div><small>Afstand</small><span class="t2">${km(t.m)}</span></div><div><small>${t.nu !== undefined ? "Fart nu" : "Snit"}</small><span class="t3">${t.nu !== undefined ? num(t.nu) : num(t.snit)} km/t</span></div><div><small>Top</small><span class="t4">${num(t.top)} km/t</span></div></div>`; }
+    _boks(t) { return `<div class="tal"><div><small>Tid</small><span class="t1">${varig(t.tid)}</span></div><div><small>Afstand</small><span class="t2">${km(t.m)}</span></div><div><small>${t.nu !== undefined ? "Fart nu" : "Snit"}</small><span class="t3">${t.nu !== undefined ? num(t.nu) : num(t.snit, t.snit < 10 ? 1 : 0)} km/t</span></div>${t.puls ? `<div><small>Puls</small>${num(t.puls)}</div>` : `<div><small>Top</small><span class="t4">${num(t.top)} km/t</span></div>`}</div>${t.ur ? `<div class="hint" style="margin:-3px 2px 11px">Top ${num(t.top)} km/t${t.pmax ? ` · højeste puls ${num(t.pmax)}` : ""}${t.op ? ` · ${num(t.op)} m op` : ""}${t.kcal ? ` · ${num(t.kcal)} kcal` : ""}</div>` : ""}`; }
     _nuFart() { const s = this._fin[this._fin.length - 1]; if (this._fart != null && s && Date.now() - s[2] < 15000) return this._fart; const P = this._P || []; if (P.length < 2) return 0; const a = P[P.length - 2], b = P[P.length - 1]; return Date.now() - (b[5] || b[2]) > 42e4 || b[5] ? 0 : dist(a, b) / Math.max(1, (b[2] - (a[5] || a[2])) / 1000) * 3.6; }
     _talOpd() { const B = this._ui.bund, a = this._d.aktiv; if (!a || this._vist || !B.querySelector(".t1")) return; const t = tal(this._P || [], a.start, Date.now()), S = (q, v) => { const e = B.querySelector(q); if (e && e.textContent !== v) e.textContent = v; }; S(".t1", varig(t.tid)); S(".t2", km(t.m)); S(".t3", num(this._nuFart()) + " km/t"); S(".t4", num(t.top) + " km/t"); this._status(); }
     _status() {
@@ -162,11 +194,11 @@
     }
     _tegnUi() {
       const B = this._ui.bund, d = this._d, a = d.aktiv, v = this._vist; let h;
-      if (v) h = `<div class="top"><ha-icon icon="mdi:map-marker-path"></ha-icon>${esc(dag(v.start))}<small>${hm(v.start)}–${hm(v.slut)}</small></div>${this._boks({ ...v, tid: v.slut - v.start })}<div class="knap"><button class="graa" data-k="luk"><ha-icon icon="mdi:arrow-left"></ha-icon>Tilbage</button></div><div class="lidt"><button data-k="vej" class="${this._vejOn ? "on" : ""}"><ha-icon icon="mdi:road-variant"></ha-icon>Følg vejene</button><button class="fare ${this._slet ? "ja" : ""}" data-k="slet"><ha-icon icon="mdi:trash-can-outline"></ha-icon>${this._slet ? "Tryk igen for at slette" : "Slet turen"}</button></div>`;
+      if (v) h = `<div class="top"><ha-icon icon="${v.ur ? type(v.ur)[1] : "mdi:map-marker-path"}"></ha-icon>${v.ur ? type(v.ur)[2] : esc(dag(v.start))}<small>${v.ur ? esc(dag(v.start)) + (aar(v.start)) + " " : ""}${hm(v.start)}–${hm(v.slut)}</small></div>${this._boks({ ...v, tid: v.slut - v.start })}<div class="knap"><button class="graa" data-k="luk"><ha-icon icon="mdi:arrow-left"></ha-icon>Tilbage</button></div><div class="lidt"><button data-k="vej" class="${this._vejOn ? "on" : ""}"><ha-icon icon="mdi:road-variant"></ha-icon>Følg vejene</button><button class="fare ${this._slet ? "ja" : ""}" data-k="slet"><ha-icon icon="mdi:trash-can-outline"></ha-icon>${this._slet ? (v.ur ? "Tryk igen for at skjule" : "Tryk igen for at slette") : v.ur ? "Skjul turen" : "Slet turen"}</button></div>`;
       else if (a) h = `<div class="top"><i class="prik"></i>Sporer din rute<small>Startet ${esc(dag(a.start)).toLowerCase()} ${hm(a.start)}</small></div>${this._boks({ ...tal(this._P || [], a.start, Date.now()), nu: this._nuFart() })}<div class="knap">${this._stop ? `<button class="graa" data-k="nej">Fortsæt</button><button class="stop" data-k="ja"><ha-icon icon="mdi:stop"></ha-icon>Ja, stop</button>` : `<button class="stop" data-k="stop"><ha-icon icon="mdi:stop"></ha-icon>Stop</button>`}</div><div class="lidt"><button data-k="vej" class="${this._vejOn ? "on" : ""}"><ha-icon icon="mdi:road-variant"></ha-icon>Følg vejene</button></div><div class="hint"></div>`;
-      else h = `<div class="knap"><button class="start" data-k="start"><ha-icon icon="mdi:play"></ha-icon>Start tracking</button>${d.ture.length ? `<button class="graa" style="flex:.7" data-k="liste"><ha-icon icon="mdi:history"></ha-icon>Ture (${d.ture.length})</button>` : ""}</div>${this._liste ? `<div class="ture">${d.ture.map((t) => `<button class="tur" data-t="${t.id}"><ha-icon icon="mdi:map-marker-path"></ha-icon><span><b>${esc(dag(t.start))}</b><small>${hm(t.start)}–${hm(t.slut)}</small></span><span><b>${km(t.m)}</b><small>${varig(t.slut - t.start)}</small></span></button>`).join("")}</div>` : d.ture.length ? "" : `<div class="hint">Tryk Start, når du tager af sted, og Stop, når du er fremme. Du må gerne lukke appen undervejs.</div>`}`;
-      B.innerHTML = h; B.querySelectorAll("[data-t]").forEach((b) => (b.onclick = () => this._visTur(d.ture.find((t) => t.id === b.dataset.t))));
-      const K = { start: () => this._begynd(), stop: () => { this._stop = true; this._tegnUi(); }, nej: () => { this._stop = false; this._tegnUi(); }, ja: (b) => { this._stop = false; b.textContent = "Gemmer …"; b.disabled = true; this._afslut(); }, liste: () => { this._liste = !this._liste; this._tegnUi(); }, luk: () => { this._liste = this._d.ture.length > 1; this._lukTur(); }, slet: () => { if (this._slet) this._sletTur().catch((e) => this._fejl(e.message)); else { this._slet = true; this._tegnUi(); } },
+      else h = `<div class="knap"><button class="start" data-k="start"><ha-icon icon="mdi:play"></ha-icon>Start tracking</button>${this._liste || d.ture.length + this._ur.ture.length ? `<button class="graa" style="flex:.7" data-k="liste"><ha-icon icon="mdi:history"></ha-icon>Ture (${d.ture.length + this._ur.ture.length})</button>` : ""}</div>${this._gTxt ? `<div class="hint">${esc(this._gTxt)}</div>` : ""}${this._liste ? `<div class="lidt fil">${[["", "Alle"], ["tlf", "Telefon"], ["ur", "Garmin"]].map(([k, n]) => `<button data-f="${k}" class="${(this._filter || "") === k ? "on" : ""}">${n}</button>`).join("")}<button data-k="ny" title="Hent nye ture fra Garmin" style="flex:.45"><ha-icon icon="mdi:refresh"></ha-icon></button></div><div class="ture">${this._alle().map((t) => `<button class="tur" data-t="${t.id}"><ha-icon icon="${t.ur ? type(t.ur)[1] : "mdi:cellphone-marker"}"></ha-icon><span><b>${t.ur ? type(t.ur)[2] : esc(dag(t.start))}</b><small>${t.ur ? esc(dag(t.start)) + aar(t.start) + " · " : ""}${hm(t.start)}–${hm(t.slut)}</small></span><span><b>${km(t.m)}</b><small>${varig(t.slut - t.start)}</small></span></button>`).join("") || `<div class="hint">Ingen ture her endnu.</div>`}</div>` : d.ture.length ? "" : `<div class="hint">Tryk Start, når du tager af sted, og Stop, når du er fremme. Du må gerne lukke appen undervejs.</div>`}`;
+      B.innerHTML = h; B.querySelectorAll("[data-t]").forEach((b) => (b.onclick = () => this._visTur(this._alle().find((t) => t.id === b.dataset.t)))); B.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => { this._filter = b.dataset.f; this._tegnUi(); }));
+      const K = { start: () => this._begynd(), stop: () => { this._stop = true; this._tegnUi(); }, nej: () => { this._stop = false; this._tegnUi(); }, ja: (b) => { this._stop = false; b.textContent = "Gemmer …"; b.disabled = true; this._afslut(); }, liste: () => { this._liste = !this._liste; this._tegnUi(); }, ny: () => this._garmin(true).catch((e) => this._fejl(e.message)), luk: () => { this._liste = !this._d.aktiv && this._d.ture.length + this._ur.ture.length > 1; this._lukTur(); }, slet: () => { if (this._slet) this._sletTur().catch((e) => this._fejl(e.message)); else { this._slet = true; this._tegnUi(); } },
         vej: async () => { this._vejOn = !this._vejOn; this._tegnUi(); const P = this._P || []; if (!this._vejOn) this._streg(P); else { const G = await vej(P); if (this._P === P && this._vejOn) this._streg(G, P); } } };
       B.querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => K[b.dataset.k](b))); this._status();
     }
