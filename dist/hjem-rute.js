@@ -2,7 +2,7 @@
    To kilder flettes: Home Assistants egen historik for telefonen (cirka hvert 5. minut under kørsel, også når appen er lukket)
    og præcis GPS fra telefonen, mens siden er åben. Ture gemmes pr. bruger i Home Assistant. Kort: type: custom:hjem-rute-card */
 (() => {
-  const VERSION = "1.0.0", R = 6371008.8, D = Math.PI / 180, KEY = "hjem-rute";
+  const VERSION = "1.0.1", R = 6371008.8, D = Math.PI / 180, KEY = "hjem-rute";
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const num = (v, n = 0) => (isFinite(v) ? (+v).toFixed(n).replace(".", ",") : "–"), p2 = (n) => String(n).padStart(2, "0");
   const hm = (t) => { const d = new Date(t); return p2(d.getHours()) + ":" + p2(d.getMinutes()); };
@@ -26,7 +26,7 @@
     return ud;
   }
   function tal(P, start, slut) {
-    let m = 0, top = 0, koer = 0; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], d = dist(a, b), dt = (b[2] - (a[5] || a[2])) / 1000, dt2 = Math.max(1, dt); m += d; const v = d / dt2 * 3.6; if (dt2 >= 4 && v > top && v < 1100) top = v; if (v > 1.5) koer += dt2; }
+    let m = 0, top = 0, koer = 0, j = 0; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], d = dist(a, b), dt = (b[2] - (a[5] || a[2])) / 1000, dt2 = Math.max(1, dt); m += d; const v = d / dt2 * 3.6; while (j < i - 1 && b[2] - P[j + 1][2] >= 5000) j++; const w = (b[2] - (P[j][5] || P[j][2])) / 1000, vt = dist(P[j], b) / w * 3.6; if (w >= 5 && vt > top && vt < 1100) top = vt; if (v > 1.5) koer += dt2; }
     return { m, top, koer: koer * 1000, snit: koer > 20 ? m / koer * 3.6 : 0, tid: slut - start };
   }
   /* Douglas-Peucker, så gemte ture ikke fylder */
