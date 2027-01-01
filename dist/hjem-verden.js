@@ -2,7 +2,7 @@
    Bygger videre på husplan-card (3D-huset med lamper, robot, porte og tv) og lægger satellitkort, nabohuse, skyer,
    regnradar, fly, strøm og kameraer omkring det. Kort: type: custom:hjem-verden-card */
 (() => {
-  const VERSION = "1.4.4", D2R = Math.PI / 180, CIRC = 40075016.686;
+  const VERSION = "1.4.5", D2R = Math.PI / 180, CIRC = 40075016.686;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, k) => a + (b - a) * k;
   const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
   const smoothLog = (a, b, v) => smooth(Math.log(a), Math.log(b), Math.log(v));
@@ -116,7 +116,7 @@
           if (V.dead) return; V.raf = requestAnimationFrame(loop);
           if (document.hidden || now - V.last < 30) return;
           const dt = Math.min(0.1, (now - V.last) / 1000); V.last = now; V.tm += dt;
-          V.own = true; try { this._tick(dt); super._draw3d(); this._overlay(); } finally { V.own = false; }
+          V.own = true; try { this._tick(dt); super._draw3d(); this._maerker(); } finally { V.own = false; }
         };
         V.raf = requestAnimationFrame(loop); this._slow();
       }
@@ -553,7 +553,7 @@
         if (k === "kamera" && !V.base) { const b = S[o.car_sensor || "binary_sensor.bil_i_carporten"], a = b ? b.attributes : {}, tid = (x) => { if (!x) return "prøv"; const d = new Date(Date.parse(x) - this._homeOffset()); return `${d.getDate()}/${d.getMonth() + 1} ${hhmm(d)}`; }; h += `<h4 style="margin:13px 0 0">Bilen<small style="font-weight:500;opacity:.7">${b ? (b.state === "on" ? "holder hjemme" : "er ude") : ""}</small></h4><div class="gr" style="margin-top:7px"><button class="tur" data-k="ud"><small>Kørte ud</small>${tid(a.sidst_ud)}</button><button class="tur" data-k="ind"><small>Kom hjem</small>${tid(a.sidst_ind)}</button></div>`; }
         if (pn._h === h) return; pn._h = h; pn.innerHTML = h; pn.querySelectorAll(".cm").forEach((b) => (b.onclick = () => this._moreInfo(V.rings[+b.dataset.i].it.entity))); pn.querySelectorAll(".tur").forEach((b) => (b.onclick = () => { const q = S[o.car_sensor || "binary_sensor.bil_i_carporten"], x = q && q.attributes["sidst_" + b.dataset.k]; this._layer("kamera"); this._carShow(b.dataset.k, x ? Date.parse(x) : 0); }));
       }
-      _overlay() {
+      _maerker() {
         const V = this._V, U = V.ui, t = this._three; if (!U) return; const T = V.T, r = t.cam.r, w = this._wrap.clientWidth, h = this._wrap.clientHeight, v = V.v || (V.v = new T.Vector3()), closed = t.env.rk > 0.5, [W, D] = this._config.scene.size;
         const at = (el, x, y, z, on) => { if (on) { v.set(x, y, z).project(t.camera); on = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1; } if (!on) { if (el._o) { el.style.display = "none"; el._o = false; } return; } if (!el._o) { el.style.display = "block"; el._o = true; } const px = (v.x + 1) / 2 * w; if (el._fl !== (px > w - 150)) { el._fl = px > w - 150; el.classList.toggle("fl", el._fl); } el.style.transform = `translate(${((v.x + 1) / 2 * w).toFixed(1)}px,${((1 - v.y) / 2 * h).toFixed(1)}px)`; };
         at(U.home, W / 2, 0, D / 2, r > 900); const c = V.lp || (V.lp = V.curve.getPointAt(0.42)); at(U.pwm, c.x, c.y, c.z, V.flow.visible); const el = V.flow.visible && r < 190; at(U.met, V.meter.x, V.meter.y, V.meter.z, el); at(U.brd, V.board.x, V.board.y, V.board.z, el);
