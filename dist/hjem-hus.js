@@ -1,7 +1,7 @@
 /* hjem-hus-card: huset som startskærm og som drejeligt dukkehus med levende lys.
    Ren WebGL2, ingen biblioteker. Alt om huset (billeder, net, lamper, rum) ligger i kortets opsætning, ikke her. */
 (() => {
-  const VERSION = "1.0.1", RAD = Math.PI / 180, SPAER = 600;
+  const VERSION = "1.0.2", RAD = Math.PI / 180, SPAER = 600;
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
   const num = (v, d = 1) => (Number.isFinite(+v) && v !== null && v !== "" ? (+v).toLocaleString("da-DK", { minimumFractionDigits: 0, maximumFractionDigits: d }) : "–");
   const klem = (v, a, b) => Math.min(b, Math.max(a, v)), blid = (a, b, x) => { const t = klem((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -91,7 +91,7 @@
   .mini{position:absolute;right:clamp(8px,2cqw,24px);top:clamp(6px,1cqh,14px);width:clamp(120px,24cqw,250px);aspect-ratio:1.55;display:flex;align-items:flex-end;justify-content:center;font-size:clamp(15px,2cqw,21px);font-weight:600;text-shadow:0 1px 6px #000}
   .nv{position:absolute;left:0;top:0;font-size:clamp(12.5px,1.85cqw,19px);font-weight:600;text-shadow:0 1px 4px #000,0 0 10px rgba(0,0,0,.7);pointer-events:none;white-space:nowrap;will-change:transform}
   .la{position:absolute;left:0;top:0;width:44px;height:44px;margin:-22px 0 0 -22px;display:grid;place-items:center;will-change:transform} .la i{width:22px;height:22px;border-radius:50%;border:3px solid #a9bfe8;background:rgba(39,70,127,.9);box-shadow:0 1px 6px rgba(0,0,0,.5)} .la.on i{background:var(--c,#ffb02e);border-color:#fff3d6} .la.ud{opacity:.4} .la:active i{transform:scale(1.2)}
-  .pan{position:absolute;left:0;right:0;bottom:0;height:var(--pan);background:#18223a;border-radius:26px 26px 0 0;padding:clamp(14px,2.4cqw,24px) clamp(16px,4cqw,42px) calc(clamp(10px,1.6cqw,18px) + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px} .ind{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain} .fod{display:flex;gap:10px;justify-content:space-between}
+  .pan{position:absolute;left:0;right:0;bottom:0;height:var(--pan);background:#18223a;border-radius:26px 26px 0 0;padding:clamp(14px,2.4cqw,24px) clamp(16px,4cqw,42px) calc(clamp(10px,1.6cqw,18px) + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px} .ind{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain} .fod{display:flex;gap:10px;flex-wrap:wrap;padding-right:78px}
   .k{min-height:56px;border-radius:16px;background:#26345a;padding:0 clamp(14px,2.4cqw,24px);font-size:clamp(16px,2cqw,20px);font-weight:600;display:flex;gap:10px;align-items:center;justify-content:center;white-space:nowrap} .k ha-icon,.nu ha-icon{flex:none} .k ha-icon{--mdc-icon-size:26px} .k:active{filter:brightness(1.2)} .k.a{background:#c8623f} .k[disabled]{opacity:.45}
   .chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(190px,46cqw),1fr));gap:10px} .chips button{min-height:64px;border-radius:16px;background:#202c4a;padding:10px 16px;font-size:clamp(16px,2cqw,20px);font-weight:600} .chips small{display:block;font-weight:500;opacity:.7;font-size:.82em;margin-top:2px} .chips .on small{color:var(--amb);opacity:1}
   .hv{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px} .hv h3{margin:0;font-size:clamp(22px,3cqw,30px);letter-spacing:-.02em}
