@@ -1,7 +1,7 @@
 /* hjem-hus-card: huset som startskærm og som drejeligt dukkehus med levende lys.
    Ren WebGL2, ingen biblioteker. Alt om huset (billeder, net, lamper, rum) ligger i kortets opsætning, ikke her. */
 (() => {
-  const VERSION = "1.0.0", RAD = Math.PI / 180, SPAER = 600;
+  const VERSION = "1.0.1", RAD = Math.PI / 180, SPAER = 600;
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
   const num = (v, d = 1) => (Number.isFinite(+v) && v !== null && v !== "" ? (+v).toLocaleString("da-DK", { minimumFractionDigits: 0, maximumFractionDigits: d }) : "–");
   const klem = (v, a, b) => Math.min(b, Math.max(a, v)), blid = (a, b, x) => { const t = klem((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -18,7 +18,7 @@
   float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
   vec3 lag(vec3 s,int i){ s*=s; return s.r*L[i]+s.g*L[i+1]+s.b*L[i+2]; }
   void main(){
-    if(glas>.5){ o=vec4(vec3(.36,.5,.62)*(A*.55+.1),.3)*alfa; return; }
+    if(glas>.5){ o=vec4(vec3(.36,.5,.62)*(A*.4+.1),.3)*alfa; return; }
     vec4 a=texelFetch(mat,ivec2(mi,0),0), b=texelFetch(mat,ivec2(mi,1),0); vec3 c=a.rgb; float k=a.a;
     vec3 N=normalize(cross(dFdx(w),dFdy(w))); float g=0.;
     if(k>.5&&k<1.5){ float r=floor(w.y/.14); float x=w.x/1.3+r*.37; float e=min(fract(w.y/.14),1.-fract(w.y/.14))*.14, e2=min(fract(x),1.-fract(x))*1.3; float q=h(vec2(floor(x),r)); c=mix(a.rgb,b.rgb,q)*(.88+.24*n(vec2(w.x*3.+q*40.,w.y*60.))); float f=fwidth(w.y)+.001; c*=mix(.45,1.,smoothstep(.002,.002+f,min(e,e2))); g=.5; }
@@ -199,7 +199,7 @@
     }
     _etage() { const E = this._c.etager, a = Object.keys(E).find((k) => k !== this._et); this.$.ti.firstElementChild.textContent = E[this._et].navn; this.$.mini.textContent = a ? E[a].navn : ""; this.$.mini.hidden = !a; this.$.pk.innerHTML = ""; const e = E[this._et];
       this._rn = Object.entries(e.rum).map(([k, r]) => { const d = document.createElement("div"); d.className = "nv"; d.textContent = r.navn; this.$.pk.append(d); return { r, d }; });
-      this._lb = e.lamper.map((l) => { const b = document.createElement("button"); b.className = "la"; b.innerHTML = "<i></i>"; b.setAttribute("aria-label", l.n); this._klik(b, () => this._skift(l)); this.$.pk.append(b); const P = l.p, m = P.reduce((s, p) => [s[0] + p[0] / P.length, s[1] + p[1] / P.length, s[2] + p[2] / P.length], [0, 0, 0]); return { l, b, m }; }); this._lampOpd(); }
+      this._lb = e.lamper.map((l) => { const b = document.createElement("button"); b.className = "la"; b.innerHTML = "<i></i>"; b.setAttribute("aria-label", l.n); this._klik(b, () => { if (!this._trak) this._skift(l); this._trak = false; }); this.$.pk.append(b); const P = l.p, m = P.reduce((s, p) => [s[0] + p[0] / P.length, s[1] + p[1] / P.length, s[2] + p[2] / P.length], [0, 0, 0]); return { l, b, m }; }); this._lampOpd(); }
     _skift(l) { const on = this._on(l), E = l.e.filter((e) => !doed(this._s(e))); if (!E.length) return this._sig(`${l.n} har ikke forbindelse lige nu`); this._kald("homeassistant", on ? "turn_off" : "turn_on", {}, { entity_id: E }); }
     _lampOpd() { const n = this._c.etager[this._et].lamper.filter((l) => this._on(l)).length; this.$.ti.lastElementChild.textContent = n ? `${n} ${n === 1 ? "lampe" : "lamper"} tændt` : "Alt lys er slukket"; (this._lb || []).forEach((q) => { const f = this._farve(q.l); q.b.classList.toggle("on", !!f); q.b.classList.toggle("ud", q.l.e.every((e) => doed(this._s(e)))); if (f) q.b.style.setProperty("--c", `rgb(${f.c.join(",")})`); }); }
     _lysVek(k) { const L = new Float32Array(72); this._c.etager[k].lamper.forEach((l, i) => { const f = this._farve(l); if (f) f.c.forEach((c, j) => (L[i * 3 + j] = Math.pow(c / 255, 2.2) * f.b * f.b * 1.0)); }); return L; }
@@ -213,14 +213,14 @@
       this._valgt = k; this._panel(true); if (!this._std) return; if (!k) { this._roerte = false; this._flyv(this._std); return; } const r = this._c.etager[this._et].rum[k], X = r.p.map((q) => q[0]), Y = r.p.map((q) => q[1]), w = Math.max(...X) - Math.min(...X), d = Math.max(...Y) - Math.min(...Y); this._flyv({ ...this._k, x: (Math.max(...X) + Math.min(...X)) / 2, y: (Math.max(...Y) + Math.min(...Y)) / 2, z: 0.3, p: Math.max(this._k.p, 54 * RAD), r: Math.min(this._std.r, this._std.r * klem(Math.max(w, d * 1.2) / 9.5, 0.42, 0.9)) });
     }
     _styr(o) {
-      const s = this.$.scene, P = new Map(); let st = null, sid = 0, af = 0, sidT = 0;
+      const s = this.$.scene, P = new Map(); let paa = false, st = null, sid = 0, af = 0, sidT = 0;
       this.$.mini.addEventListener("click", (e) => { e.stopPropagation(); const E = Object.keys(this._c.etager); this._et = E[(E.indexOf(this._et) + 1) % E.length]; this._valgt = null; this._roerte = false; this._etage(); this._passer(true); this._panel(true); this._tegn(); }, o);
-      s.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; s.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]); cancelAnimationFrame(this._fly); st = P.size === 1 ? [e.clientX, e.clientY, Date.now()] : null; af = 0; }, o);
+      s.addEventListener("pointerdown", (e) => { if (e.target.closest(".mini")) return; paa = !!e.target.closest(".la"); this._trak = false; if (!paa) s.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]); cancelAnimationFrame(this._fly); st = P.size === 1 ? [e.clientX, e.clientY, Date.now()] : null; af = 0; }, o);
       s.addEventListener("pointermove", (e) => { const v = P.get(e.pointerId); if (!v || !this._k) return; const nu = [e.clientX, e.clientY], k = this._k;
-        if (P.size === 1) { if (st && Math.hypot(nu[0] - st[0], nu[1] - st[1]) > 8) { st = null; } if (!st) { k.g -= (nu[0] - v[0]) * 0.006; k.p = klem(k.p + (nu[1] - v[1]) * 0.005, 18 * RAD, 88 * RAD); this._roerte = true; } }
+        if (P.size === 1) { if (st && Math.hypot(nu[0] - st[0], nu[1] - st[1]) > 8) { st = null; this._trak = true; try { s.setPointerCapture(e.pointerId); } catch (_) {} } if (!st) { k.g -= (nu[0] - v[0]) * 0.006; k.p = klem(k.p + (nu[1] - v[1]) * 0.005, 18 * RAD, 88 * RAD); this._roerte = true; } }
         else { const an = [...P.entries()].find(([i]) => i !== e.pointerId)[1], a = Math.hypot(nu[0] - an[0], nu[1] - an[1]); if (af) k.r = klem((k.r * af) / a, 5, 90); af = a; const f = (k.r * Math.tan(k.fov / 2) * 2) / s.clientHeight / 2, dx = (nu[0] - v[0]) * f, dy = (nu[1] - v[1]) * f; k.x = klem(k.x - dx * Math.cos(k.g) - dy * Math.sin(k.g), -2, 21); k.y = klem(k.y + dx * Math.sin(k.g) - dy * Math.cos(k.g), -2, 11); this._roerte = true; }
         P.set(e.pointerId, nu); this._tegn(); }, o);
-      const op = (e) => { if (!P.delete(e.pointerId)) return; af = 0; if (!st || e.type !== "pointerup" || P.size || Date.now() - st[2] > 600) return; st = null; const n = Date.now(); if (n - sidT < 320) { sidT = 0; this._roerte = false; this._vaelg(null); return; } sidT = n; const k = this._ram(e.clientX, e.clientY); if (k && k !== this._valgt) this._vaelg(k); else if (!k && this._valgt) this._vaelg(null); };
+      const op = (e) => { if (!P.delete(e.pointerId)) return; af = 0; if (paa || !st || e.type !== "pointerup" || P.size || Date.now() - st[2] > 600) return; st = null; const n = Date.now(); if (n - sidT < 320) { sidT = 0; this._roerte = false; this._vaelg(null); return; } sidT = n; const k = this._ram(e.clientX, e.clientY); if (k && k !== this._valgt) this._vaelg(k); else if (!k && this._valgt) this._vaelg(null); };
       s.addEventListener("pointerup", op, o); s.addEventListener("pointercancel", op, o);
       s.addEventListener("wheel", (e) => { if (!this._k) return; e.preventDefault(); this._k.r = klem(this._k.r * (1 + Math.sign(e.deltaY) * 0.08), 5, 90); this._roerte = true; this._tegn(); }, { ...o, passive: false });
     }
